@@ -110,14 +110,16 @@ bool ConnectionCoordinator::openConnectionDialog(const ConnectionProfile *preset
     const ConnectionProfile profile = dialog.profile();
     // The password is kept only when the user asked for it; a session saved from this
     // connection then finds it again under the same profile identifier.
-    const QString rememberedPassword =
-        dialog.rememberCredentials() ? dialog.password() : QString();
+    const QString password = dialog.password();
+    const QString rememberedPassword = dialog.rememberCredentials()
+        ? (password.isNull() ? QStringLiteral("") : password)
+        : QString();
     if (editingFavorite)
         _controller->saveProfile(profile, rememberedPassword);
     else
         _controller->rememberPassword(profile, rememberedPassword);
     _controller->connectNewProfile(
-        profile, dialog.password(), dialog.privateKeyPassword());
+        profile, password, dialog.privateKeyPassword());
     return true;
 }
 

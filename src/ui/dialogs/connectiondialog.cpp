@@ -184,7 +184,7 @@ void ConnectionDialog::restoreConnectionFor(const QString &endpointUrl)
 ///
 /// \param profileId Name the secret was filed under.
 /// \param secret Which secret was read.
-/// \param value Stored password, empty when nothing was kept.
+/// \param value Stored password, null when nothing was kept.
 /// \param error Read error, if any.
 ///
 void ConnectionDialog::applyStoredPassword(const QString &profileId, SecretStore::Secret secret,
@@ -192,7 +192,7 @@ void ConnectionDialog::applyStoredPassword(const QString &profileId, SecretStore
 {
     if (secret != SecretStore::Secret::Password || profileId != _restoredSecretScope)
         return;
-    if (!error.isEmpty() || value.isEmpty() || !ui->passwordEdit->text().isEmpty())
+    if (!error.isEmpty() || value.isNull() || !ui->passwordEdit->text().isEmpty())
         return;
 
     ui->passwordEdit->setText(value);
