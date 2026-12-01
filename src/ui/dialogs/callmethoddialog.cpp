@@ -304,6 +304,8 @@ void CallMethodDialog::handleMethodInfo(const QString &methodNodeId,
     populateOutputs(outputs);
     if (!error.isEmpty())
         setResultText(error, false);
+    if (!inputs.isEmpty() || !outputs.isEmpty())
+        resize(size().expandedTo(QSize(640, 420)));
     setCallEnabled(true);
 }
 

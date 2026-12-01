@@ -32,6 +32,7 @@ private slots:
     void tablesHaveArgumentColumns();
     void windowTitleShowsMethodAndObject();
     void missingConnectionEnablesCall();
+    void dialogFitsArgumentTables();
     void languageChangeKeepsTitleAndCallButton();
 };
 
@@ -48,6 +49,37 @@ void TestCallMethodDialog::tablesHaveArgumentColumns()
     QVERIFY(outputTable->model());
     QCOMPARE(inputTable->model()->columnCount(), 4);
     QCOMPARE(outputTable->model()->columnCount(), 4);
+}
+
+void TestCallMethodDialog::dialogFitsArgumentTables()
+{
+    QtOpcUaBackend service;
+    CallMethodDialog dialog(&service);
+    OpcUaNodeInfo method;
+    method.nodeId = QStringLiteral("ns=2;s=MyMethod");
+    dialog.setTarget({}, method);
+    dialog.show();
+    QCoreApplication::processEvents();
+
+    const QSize initialSize = dialog.size();
+    emit service.methodInfoReady(method.nodeId, {}, {}, {});
+    QCoreApplication::processEvents();
+    QCOMPARE(dialog.size(), initialSize);
+    QVERIFY(dialog.width() >= 480);
+    QVERIFY(dialog.height() >= 160);
+    QVERIFY(dialog.height() < 420);
+
+    OpcUaMethodArgument argument;
+    argument.name = QStringLiteral("Value");
+    emit service.methodInfoReady(method.nodeId, {argument}, {}, {});
+    QCoreApplication::processEvents();
+    QVERIFY(dialog.height() >= 420);
+    QVERIFY(dialog.findChild<QTableView *>(QStringLiteral("inputTable"))->isVisible());
+
+    emit service.methodInfoReady(method.nodeId, {}, {argument}, {});
+    QCoreApplication::processEvents();
+    QVERIFY(dialog.findChild<QTableView *>(QStringLiteral("outputTable"))->isVisible());
+    QVERIFY(!dialog.findChild<QTableView *>(QStringLiteral("inputTable"))->isVisible());
 }
 
 void TestCallMethodDialog::windowTitleShowsMethodAndObject()
