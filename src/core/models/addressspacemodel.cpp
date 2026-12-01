@@ -361,20 +361,24 @@ QStringList AddressSpaceModel::mimeTypes() const
 }
 
 ///
-/// \brief Encodes the dragged node.
+/// \brief Encodes the dragged address-space nodes.
 /// \param indexes Dragged model indexes.
 /// \return MIME data owned by the caller.
 ///
 QMimeData *AddressSpaceModel::mimeData(const QModelIndexList &indexes) const
 {
+    QVector<OpcUaNodeInfo> nodes;
+    QSet<QString> seenNodeIds;
     for (const QModelIndex &index : indexes) {
-        if (!index.isValid() || index.column() != 0)
+        if (index.model() != this || index.column() != 0 || _offline)
             continue;
-        const OpcUaNodeInfo info = nodeForIndex(index)->info();
-        if (!info.nodeId.isEmpty())
-            return AddressSpaceMime::createNodeMimeData(info);
+        const OpcUaNodeInfo &info = nodeForIndex(index)->info();
+        if (info.nodeId.isEmpty() || seenNodeIds.contains(info.nodeId))
+            continue;
+        seenNodeIds.insert(info.nodeId);
+        nodes.append(info);
     }
-    return new QMimeData;
+    return AddressSpaceMime::createNodesMimeData(nodes);
 }
 
 ///

@@ -18,19 +18,29 @@ class TestConnectionControllerSecrets : public QObject
     Q_OBJECT
 
 private slots:
+    void rememberedCredentialsAreStoredForTheNextConnection_data();
     void rememberedCredentialsAreStoredForTheNextConnection();
     void rememberedCredentialsNeverStoreTheKeyPassword();
     void rememberPasswordStoresTheSecretWithoutTheProfile();
+    void emptyPasswordReplacesThePasswordOfAFavorite();
     void secretScopeFollowsTheEndpointIdentity();
     void aProfilePointedAtAnotherServerCannotReadTheStoredPassword();
     void editingAFavoriteEndpointLeavesItsPasswordBehind();
 };
+
+void TestConnectionControllerSecrets::rememberedCredentialsAreStoredForTheNextConnection_data()
+{
+    QTest::addColumn<QString>("enteredPassword");
+    QTest::newRow("nonempty") << QStringLiteral("typed-secret");
+    QTest::newRow("empty") << QString();
+}
 
 ///
 /// \brief Credentials the user asked to remember reconnect the same profile unattended.
 ///
 void TestConnectionControllerSecrets::rememberedCredentialsAreStoredForTheNextConnection()
 {
+    QFETCH(QString, enteredPassword);
     FakeOpcUaBackend backend;
     FakeSecretStore secrets;
     FakeProfileStore profiles;
@@ -44,7 +54,7 @@ void TestConnectionControllerSecrets::rememberedCredentialsAreStoredForTheNextCo
     profile.endpointUrl = QStringLiteral("opc.tcp://localhost:4840");
     profile.authentication = ConnectionProfile::Authentication::Username;
     credentials.reply.accepted = true;
-    credentials.reply.password = QStringLiteral("typed-secret");
+    credentials.reply.password = enteredPassword;
     credentials.reply.remember = true;
 
     controller.connectSavedProfile(profile);
@@ -55,7 +65,7 @@ void TestConnectionControllerSecrets::rememberedCredentialsAreStoredForTheNextCo
     QCOMPARE(credentials.requests, 1);
     QCOMPARE(backend.discoveryCalls, 2);
     backend.completeDiscovery();
-    QCOMPARE(backend.connectedPassword, QStringLiteral("typed-secret"));
+    QCOMPARE(backend.connectedPassword, enteredPassword);
 }
 
 ///
@@ -113,11 +123,45 @@ void TestConnectionControllerSecrets::rememberPasswordStoresTheSecretWithoutTheP
              QStringLiteral("kept"));
     QVERIFY(profiles.storedProfiles.isEmpty());
 
-    // An unchecked box arrives as an empty password and must not clear what is stored.
+    // An unchecked box arrives as a null string and leaves the stored password intact.
     controller.rememberPassword(profile, QString());
     QCOMPARE(secrets.values.value(FakeSecretStore::key(
                  profile.secretScope(), SecretStore::Secret::Password)),
              QStringLiteral("kept"));
+
+    controller.rememberPassword(profile, QStringLiteral(""));
+    const QString stored = secrets.values.value(FakeSecretStore::key(
+        profile.secretScope(), SecretStore::Secret::Password));
+    QVERIFY(!stored.isNull());
+    QVERIFY(stored.isEmpty());
+}
+
+///
+/// \brief Editing a favourite can replace an existing password with an empty one.
+///
+void TestConnectionControllerSecrets::emptyPasswordReplacesThePasswordOfAFavorite()
+{
+    FakeOpcUaBackend backend;
+    FakeSecretStore secrets;
+    FakeProfileStore profiles;
+    FakeRecentStore recents;
+    FakeCredentialsProvider credentials;
+    ConnectionController controller(&backend, &secrets, &profiles, &recents);
+    controller.setCredentialsProvider(&credentials);
+
+    ConnectionProfile profile;
+    profile.id = QStringLiteral("favorite");
+    profile.endpointUrl = QStringLiteral("opc.tcp://localhost:4840");
+    profile.authentication = ConnectionProfile::Authentication::Username;
+    controller.saveProfile(profile, QStringLiteral("previous-password"));
+    controller.saveProfile(profile, QStringLiteral(""));
+
+    controller.connectSavedProfile(profile);
+
+    QCOMPARE(credentials.requests, 0);
+    QCOMPARE(backend.discoveryCalls, 1);
+    backend.completeDiscovery();
+    QVERIFY(backend.connectedPassword.isEmpty());
 }
 
 ///

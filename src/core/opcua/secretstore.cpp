@@ -52,12 +52,17 @@ void SecretStore::read(const QString &profileId, Secret secret)
     auto *job = new QKeychain::ReadPasswordJob(QLatin1String(serviceName));
     job->setKey(key(profileId, secret));
     connect(job, &QKeychain::Job::finished, this, [this, job, profileId, secret]() {
-        // Nothing stored is the normal answer for a profile whose secret was never kept,
-        // so it is reported as an empty value rather than as a failure of the store.
-        const bool succeeded = job->error() == QKeychain::NoError
-            || job->error() == QKeychain::EntryNotFound;
-        const QString error = succeeded ? QString() : job->errorString();
-        emit readFinished(profileId, secret, job->textData(), error);
+        const auto status = job->error();
+        if (status == QKeychain::NoError) {
+            // Some backends return null text for a present zero-length entry.
+            const QString value = job->textData();
+            emit readFinished(profileId, secret, value.isNull() ? QStringLiteral("") : value,
+                              QString());
+        } else {
+            const QString error =
+                status == QKeychain::EntryNotFound ? QString() : job->errorString();
+            emit readFinished(profileId, secret, QString(), error);
+        }
     });
     // A store that stays silent is reported as holding nothing: the caller then asks the user
     // for the secret, which is what it would do for a profile that never had one stored.

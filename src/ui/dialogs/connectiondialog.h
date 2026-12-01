@@ -134,5 +134,5 @@ private:
     QString _privateKeyFile;
     int _selectedSecurityModeValue = 1;
     bool _secureChannel = false;
-    bool _endpointDiscoveryCursorActive = false;
+    bool _discoveringEndpoints = false;
 };

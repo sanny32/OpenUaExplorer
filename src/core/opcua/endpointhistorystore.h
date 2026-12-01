@@ -6,6 +6,8 @@
 #include <QString>
 #include <QStringList>
 
+class QSettings;
+
 ///
 /// \brief Persists the recently used OPC UA endpoint URLs.
 ///
@@ -18,8 +20,10 @@ public:
     ///
     /// \brief Binds the store to a settings group.
     /// \param group Settings group holding the history keys.
+    /// \param defaultHistory URLs to display until the first history change.
     ///
-    explicit EndpointHistoryStore(QString group = QStringLiteral("connectionDialog"));
+    explicit EndpointHistoryStore(QString group = QStringLiteral("connectionDialog"),
+                                  QStringList defaultHistory = {});
 
     ///
     /// \brief Stores default endpoint URLs only when history settings do not exist yet.
@@ -46,6 +50,9 @@ public:
     void remove(const QString &endpointUrl) const;
 
 private:
+    QStringList storedHistory(const QSettings &settings) const;
+
     QString _lastUrlKey;
     QString _historyKey;
+    QStringList _defaultHistory;
 };

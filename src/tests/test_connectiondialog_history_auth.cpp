@@ -26,6 +26,7 @@ private slots:
     void rememberOptionFollowsUsernameAuthentication();
     void anonymousAuthenticationHidesTheCredentialFields();
     void reopeningRestoresTheAuthenticationOfTheLastConnection();
+    void reopeningFillsInTheRememberedPassword_data();
     void reopeningFillsInTheRememberedPassword();
 
 private:
@@ -228,11 +229,19 @@ void TestConnectionDialogHistoryAuth::reopeningRestoresTheAuthenticationOfTheLas
     QCOMPARE(dialog.profile().id, profile.id);
 }
 
+void TestConnectionDialogHistoryAuth::reopeningFillsInTheRememberedPassword_data()
+{
+    QTest::addColumn<QString>("storedPassword");
+    QTest::newRow("nonempty") << QStringLiteral("kept-secret");
+    QTest::newRow("empty") << QStringLiteral("");
+}
+
 ///
 /// \brief A password kept for the server is filled in, with the remember option ticked.
 ///
 void TestConnectionDialogHistoryAuth::reopeningFillsInTheRememberedPassword()
 {
+    QFETCH(QString, storedPassword);
     const QString endpoint = QStringLiteral("opc.tcp://remembered:4840");
     // Unique per run so the credential store of the machine keeps no test leftovers around.
     const QString profileId = QStringLiteral("ouaexp-dialog-test-")
@@ -251,7 +260,7 @@ void TestConnectionDialogHistoryAuth::reopeningFillsInTheRememberedPassword()
     const QString scope = profile.secretScope();
     SecretStore secrets;
     QSignalSpy writeSpy(&secrets, &SecretStore::writeFinished);
-    secrets.write(scope, SecretStore::Secret::Password, QStringLiteral("kept-secret"));
+    secrets.write(scope, SecretStore::Secret::Password, storedPassword);
     if (!writeSpy.wait(5000) || !writeSpy.takeFirst().at(2).toString().isEmpty())
         QSKIP("No usable keychain backend.");
 
@@ -262,9 +271,9 @@ void TestConnectionDialogHistoryAuth::reopeningFillsInTheRememberedPassword()
         QVERIFY(password);
         QVERIFY(remember);
 
-        QTRY_COMPARE(password->text(), QStringLiteral("kept-secret"));
-        QVERIFY(remember->isChecked());
-        QCOMPARE(dialog.password(), QStringLiteral("kept-secret"));
+        QTRY_VERIFY(remember->isChecked());
+        QCOMPARE(password->text(), storedPassword);
+        QCOMPARE(dialog.password(), storedPassword);
     }
 
     QSignalSpy removeSpy(&secrets, &SecretStore::writeFinished);

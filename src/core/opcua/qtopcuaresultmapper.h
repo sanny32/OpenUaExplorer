@@ -5,6 +5,7 @@
 
 #include <QList>
 #include <QStringList>
+#include <QUrl>
 #include <QVector>
 
 #include <QOpcUaEndpointDescription>
@@ -17,11 +18,11 @@
 
 namespace QtOpcUaResultMapper {
 
-/// \brief Keeps only endpoints whose security policy and transport scheme can be used.
+/// \brief Filters usable endpoints and replaces wildcard hosts with the discovery host.
 QVector<QOpcUaEndpointDescription> endpointsWithSupportedPolicy(
     const QVector<QOpcUaEndpointDescription> &endpoints,
     const QStringList &supportedPolicies,
-    const QString &scheme = QString());
+    const QUrl &discoveryUrl = {});
 
 /// \brief Fills browsed children with EventNotifier/Historizing/DataType/ValueRank values
 ///        from a batch read.

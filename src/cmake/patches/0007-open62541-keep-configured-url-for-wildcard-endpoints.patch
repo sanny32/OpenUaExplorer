@@ -1,0 +1,57 @@
+Keep using the configured URL when the server advertises a wildcard listen address.
+
+diff --git a/src/3rdparty/open62541/open62541.c b/src/3rdparty/open62541/open62541.c
+--- a/src/3rdparty/open62541/open62541.c
++++ b/src/3rdparty/open62541/open62541.c
+@@ -60770,9 +60770,26 @@
++static UA_Boolean
++isWildcardHost(const UA_String *host) {
++    const UA_String anyIPv4 = UA_STRING_STATIC("0.0.0.0");
++    const UA_String anyIPv6 = UA_STRING_STATIC("::");
++    return UA_String_equal(host, &anyIPv4) || UA_String_equal(host, &anyIPv6);
++}
++
++static UA_Boolean
++isWildcardEndpointUrl(const UA_String *url) {
++    UA_String host = UA_STRING_NULL;
++    UA_UInt16 port;
++    return UA_parseEndpointUrl(url, &host, &port, NULL) == UA_STATUSCODE_GOOD &&
++           isWildcardHost(&host);
++}
++
+ /* Get the EndpointUrl to be used right now.
+  * This is adjusted during the discovery process.
+  * We fall back if connecting to an EndpointUrl fails. */
+ static UA_String
+ getEndpointUrl(UA_Client *client) {
+-    if(client->endpoint.endpointUrl.length > 0)
++    if(isWildcardEndpointUrl(&client->endpoint.endpointUrl))
++        return client->config.endpointUrl;
++    if(client->endpoint.endpointUrl.length > 0)
+         return client->endpoint.endpointUrl;
+     if(client->discoveryUrl.length > 0)
+         return client->discoveryUrl;
+@@ -61789,6 +61806,7 @@
+      * was selected, then we use the endpointUrl for the HEL message. */
++    UA_String endpointUrl = getEndpointUrl(client);
+     if(client->discoveryUrl.length > 0 &&
+-       !UA_String_equal(&client->discoveryUrl, &client->endpoint.endpointUrl)) {
++       !UA_String_equal(&client->discoveryUrl, &endpointUrl)) {
+         closeSecureChannel(client);
+         return;
+     }
+@@ -61883,6 +61901,6 @@
+             UA_StatusCode res =
+                 UA_parseEndpointUrl(&server->discoveryUrls[j], &hostname, &port, &path);
+-            if(res != UA_STATUSCODE_GOOD)
++            if(res != UA_STATUSCODE_GOOD || isWildcardHost(&hostname))
+                 continue;
+ 
+             /* Use this DiscoveryUrl in the client */
+@@ -62007,5 +62025,5 @@
+     request.requestedSessionTimeout = client->config.requestedSessionTimeout;
+     request.maxResponseMessageSize = UA_INT32_MAX;
+-    request.endpointUrl = client->endpoint.endpointUrl;
++    request.endpointUrl = getEndpointUrl(client);
+     request.clientDescription = client->config.clientDescription;
+     request.sessionName = client->config.sessionName;

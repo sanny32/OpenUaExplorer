@@ -127,12 +127,8 @@ public:
 
     ///
     /// \brief Persists a profile and its password, emitting profilesChanged() on success.
-    ///
-    /// Only the user password is kept. A private-key password would be useless later: the
-    /// backend refuses encrypted keys, so it is collected per attempt instead.
-    ///
     /// \param profile Profile to store.
-    /// \param password User password to store, if non-empty.
+    /// \param password User password to store, or a null string to leave the stored value alone.
     ///
     void saveProfile(const ConnectionProfile &profile, const QString &password);
 
@@ -143,7 +139,7 @@ public:
     /// the profile identifier the password is filed under.
     ///
     /// \param profile Profile the password belongs to.
-    /// \param password Password to store; nothing is written when it is empty.
+    /// \param password User password to store, or a null string to leave the stored value alone.
     ///
     void rememberPassword(const ConnectionProfile &profile, const QString &password);
 

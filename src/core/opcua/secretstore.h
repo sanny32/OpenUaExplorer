@@ -77,8 +77,8 @@ signals:
     /// \brief Emitted when a read completes.
     /// \param profileId Name the secret is filed under.
     /// \param secret Secret kind.
-    /// \param value Secret value, empty on error.
-    /// \param error Error message, empty on success.
+    /// \param value Stored secret, null when no entry was found or the read failed.
+    /// \param error Error message, empty on success or when no entry was found.
     ///
     void readFinished(QString profileId, Secret secret, QString value, QString error);
 

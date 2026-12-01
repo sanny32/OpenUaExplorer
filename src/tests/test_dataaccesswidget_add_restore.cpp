@@ -10,6 +10,7 @@
 
 #include "suffixtranslator.h"
 #include "test_dataaccesswidget_support.h"
+#include "widgets/addressspacewidget.h"
 
 ///
 /// \brief Tests the related behavior in an isolated Qt Test executable.
@@ -22,6 +23,7 @@ private slots:
     void addressSpaceVariableDropRequestsNode();
     void addressSpaceFolderDropRequestsFolder();
     void addressSpaceLeafObjectDropIsIgnored();
+    void addressSpaceShiftAndControlSelectionDropsTogether();
     void addNodeWithDefaultSubscriptionRequestsMonitoring();
     void addNodeWithExplicitSubscriptionRequestsMonitoring();
     void pendingNodesAreShownAndSettledOnClear();
@@ -85,6 +87,66 @@ void TestDataAccessWidgetAddRestore::addressSpaceLeafObjectDropIsIgnored()
     QVERIFY(!dropOnDataView(view, mimeData.data()));
     QCOMPARE(nodeSpy.size(), 0);
     QCOMPARE(folderSpy.size(), 0);
+}
+
+///
+/// \brief A drag carries the Shift range as modified by Ctrl toggles into Data Access.
+///
+void TestDataAccessWidgetAddRestore::addressSpaceShiftAndControlSelectionDropsTogether()
+{
+    AddressSpaceWidget addressSpace;
+    auto *tree = addressSpace.findChild<QTreeView *>(QStringLiteral("addressTree"));
+    QVERIFY(tree);
+
+    OpcUaNodeInfo root = makeDroppedNode(OpcUa::Object);
+    root.nodeId = QStringLiteral("ns=0;i=84");
+    QVector<OpcUaNodeInfo> children;
+    for (int i = 0; i < 5; ++i) {
+        OpcUaNodeInfo node = makeDroppedNode(OpcUa::Variable);
+        node.nodeId = QStringLiteral("ns=2;i=%1").arg(i);
+        children.append(node);
+    }
+    children[2].nodeClass = OpcUa::Method;
+    children[4] = makeDroppedNode(OpcUa::Object);
+    addressSpace.setRootNode(root);
+    addressSpace.setBrowseChildren(root.nodeId, children, QString());
+    addressSpace.resize(500, 500);
+    addressSpace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&addressSpace));
+
+    QAbstractItemModel *model = tree->model();
+    const QModelIndex rootIndex = model->index(0, 0);
+    QVector<QPoint> positions;
+    for (int i = 0; i < children.size(); ++i) {
+        const QRect rect = tree->visualRect(model->index(i, 0, rootIndex));
+        QVERIFY(tree->viewport()->rect().contains(rect.center()));
+        positions.append(rect.center());
+    }
+
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, positions[0]);
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::ShiftModifier, positions[3]);
+    QCOMPARE(tree->selectionModel()->selectedRows().size(), 4);
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::ControlModifier, positions[1]);
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::ControlModifier, positions[4]);
+    const QModelIndexList selected = tree->selectionModel()->selectedRows();
+    QCOMPARE(selected.size(), 4);
+    QVERIFY(!selected.contains(model->index(1, 0, rootIndex)));
+    QVERIFY(selected.contains(model->index(4, 0, rootIndex)));
+
+    DataAccessWidget widget;
+    auto *view = widget.findChild<QTreeView *>(QStringLiteral("dataView"));
+    QVERIFY(view);
+    QSignalSpy nodeSpy(&widget, &DataAccessWidget::nodeDropRequested);
+    QSignalSpy folderSpy(&widget, &DataAccessWidget::folderDropRequested);
+    QScopedPointer<QMimeData> mimeData(model->mimeData(selected));
+
+    QVERIFY(dropOnDataView(view, mimeData.data()));
+    QCOMPARE(nodeSpy.size(), 2);
+    QCOMPARE(folderSpy.size(), 1);
+    QStringList droppedNodeIds{nodeSpy.at(0).first().toString(), nodeSpy.at(1).first().toString()};
+    droppedNodeIds.sort();
+    QCOMPARE(droppedNodeIds, (QStringList{children[0].nodeId, children[3].nodeId}));
+    QCOMPARE(folderSpy.first().first().toString(), children[4].nodeId);
 }
 
 ///

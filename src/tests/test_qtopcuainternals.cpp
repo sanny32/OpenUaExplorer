@@ -71,6 +71,7 @@ class TestQtOpcUaInternals : public QObject
     Q_OBJECT
 
 private slots:
+    void splitsNodeIdsWithSemicolons();
     void mapsEndpointsAndReferences();
     void mapsApplicationDescriptions();
     void mapsReadResultsAndBrowseEnrichment();
@@ -90,6 +91,25 @@ private slots:
     void backendSwitchClearsDiscoveryState();
     void serverLookupKeepsDiscoveredEndpoints();
 };
+
+/// \brief Preserves delimiters inside string NodeId identifiers.
+void TestQtOpcUaInternals::splitsNodeIdsWithSemicolons()
+{
+    quint16 ns = 0;
+    QString identifier;
+    char type = 0;
+    QVERIFY(QOpcUa::nodeIdStringSplit(QStringLiteral("ns=2;s=ns=2;i=5000.InputArguments"),
+                                      &ns, &identifier, &type));
+    QCOMPARE(ns, quint16(2));
+    QCOMPARE(type, 's');
+    QCOMPARE(identifier, QStringLiteral("ns=2;i=5000.InputArguments"));
+    QVERIFY(QOpcUa::nodeIdStringSplit(QStringLiteral("s=a;b;"), &ns, &identifier, &type));
+    QCOMPARE(ns, quint16(0));
+    QCOMPARE(identifier, QStringLiteral("a;b;"));
+    QVERIFY(!QOpcUa::nodeIdStringSplit(QStringLiteral("ns=2;i=5000;1"), &ns, &identifier, &type));
+    QVERIFY(!QOpcUa::nodeIdStringSplit(QStringLiteral("ns=65536;s=a;b"), &ns, &identifier, &type));
+    QVERIFY(!QOpcUa::nodeIdStringSplit(QStringLiteral("ns=2;x=a;b"), &ns, &identifier, &type));
+}
 
 /// \brief Verifies structural mapping of discovery and browse results.
 void TestQtOpcUaInternals::mapsEndpointsAndReferences()
@@ -118,12 +138,23 @@ void TestQtOpcUaInternals::mapsEndpointsAndReferences()
 
     QOpcUaEndpointDescription httpsEndpoint = endpoint;
     httpsEndpoint.setEndpointUrl(QStringLiteral("opc.https://localhost:53443"));
+    QOpcUaEndpointDescription wildcard = endpoint;
+    wildcard.setEndpointUrl(QStringLiteral("opc.tcp://0.0.0.0:48012/ua%2Fserver"));
+    QOpcUaEndpointDescription wildcardV6 = endpoint;
+    wildcardV6.setEndpointUrl(QStringLiteral("opc.tcp://[::]:4840"));
+    QOpcUaEndpointDescription unsupported = wildcard;
+    unsupported.setSecurityPolicy(QStringLiteral("unsupported"));
     const QVector<QOpcUaEndpointDescription> transportFiltered =
-        QtOpcUaResultMapper::endpointsWithSupportedPolicy({endpoint, httpsEndpoint},
-                                                          {QStringLiteral("policy")},
-                                                          QStringLiteral("opc.tcp"));
-    QCOMPARE(transportFiltered.size(), 1);
+        QtOpcUaResultMapper::endpointsWithSupportedPolicy(
+            {endpoint, httpsEndpoint, wildcard, wildcardV6, unsupported},
+            {QStringLiteral("policy")}, QUrl(QStringLiteral("opc.tcp://test-host:1234")));
+    QCOMPARE(transportFiltered.size(), 3);
     QCOMPARE(transportFiltered.first().endpointUrl(), endpoint.endpointUrl());
+    QCOMPARE(transportFiltered.at(1).endpointUrl(),
+             QStringLiteral("opc.tcp://test-host:48012/ua%2Fserver"));
+    QCOMPARE(transportFiltered.at(1).serverCertificate(), wildcard.serverCertificate());
+    QCOMPARE(transportFiltered.at(1).userIdentityTokens(), wildcard.userIdentityTokens());
+    QCOMPARE(transportFiltered.at(2).endpointUrl(), QStringLiteral("opc.tcp://test-host:4840"));
 
     QOpcUaReferenceDescription reference;
     reference.setTargetNodeId(QOpcUaExpandedNodeId(QStringLiteral("ns=2;s=Value")));

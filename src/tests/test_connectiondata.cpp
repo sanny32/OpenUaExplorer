@@ -33,6 +33,7 @@ private slots:
     void initTestCase();
     void cleanup();
     void defaultsSeedOnlyUninitializedHistory();
+    void fallbackHistoryRespectsPriorEdits();
     void endpointHistoryIsDeduplicatedAndBounded();
     void removedEndpointDoesNotReturnAsLastUsed();
     void endpointModelExposesSelectionRoles();
@@ -79,6 +80,28 @@ void TestConnectionData::defaultsSeedOnlyUninitializedHistory()
     store.remove(second);
     store.seedIfUninitialized({QStringLiteral("opc.tcp://replacement:4840")});
 
+    QVERIFY(store.history().isEmpty());
+}
+
+///
+/// \brief Verifies that removing defaults persists an empty history and respects legacy URLs.
+///
+void TestConnectionData::fallbackHistoryRespectsPriorEdits()
+{
+    const QString defaultUrl = QStringLiteral("opc.tcp://localhost:4840");
+    const QString legacyUrl = QStringLiteral("opc.tcp://previous:4840");
+    const QString lastUrlKey = QStringLiteral("fallbackHistory/lastEndpointUrl");
+    EndpointHistoryStore store(QStringLiteral("fallbackHistory"), {defaultUrl});
+    QCOMPARE(store.history(), QStringList{defaultUrl});
+
+    SettingsStore settings;
+    settings.setValue(lastUrlKey, legacyUrl);
+    settings.sync();
+    QCOMPARE(store.history(), QStringList{legacyUrl});
+
+    settings.remove(lastUrlKey);
+    settings.sync();
+    store.remove(defaultUrl);
     QVERIFY(store.history().isEmpty());
 }
 

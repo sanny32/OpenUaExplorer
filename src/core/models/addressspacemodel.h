@@ -115,7 +115,7 @@ public:
     QStringList mimeTypes() const override;
 
     ///
-    /// \brief Encodes the dragged variable node.
+    /// \brief Encodes the dragged address-space nodes.
     /// \param indexes Dragged model indexes.
     /// \return MIME data owned by the caller.
     ///

@@ -272,7 +272,7 @@ bool ConnectionController::reconnectActiveProfile()
 ///
 /// \brief Persists a profile and its password, emitting profilesChanged() on success.
 /// \param profile Profile to store.
-/// \param password User password to store, if non-empty.
+/// \param password User password to store, or a null string to leave the stored value alone.
 ///
 void ConnectionController::saveProfile(const ConnectionProfile &profile,
                                        const QString &password)
@@ -287,8 +287,7 @@ void ConnectionController::saveProfile(const ConnectionProfile &profile,
         emit errorOccurred(tr("Could not save the connection profile."));
         return;
     }
-    if (!password.isEmpty())
-        _secretStore->write(profile.secretScope(), SecretStore::Secret::Password, password);
+    rememberPassword(profile, password);
     emit profilesChanged();
 }
 
@@ -299,12 +298,12 @@ void ConnectionController::saveProfile(const ConnectionProfile &profile,
 /// profile identifier the password is filed under.
 ///
 /// \param profile Profile the password belongs to.
-/// \param password Password to store; nothing is written when it is empty.
+/// \param password User password to store, or a null string to leave the stored value alone.
 ///
 void ConnectionController::rememberPassword(const ConnectionProfile &profile,
                                             const QString &password)
 {
-    if (profile.id.isEmpty() || password.isEmpty())
+    if (profile.id.isEmpty() || password.isNull())
         return;
     _secretStore->write(profile.secretScope(), SecretStore::Secret::Password, password);
 }
@@ -390,7 +389,7 @@ void ConnectionController::handleSecretRead(const QString &profileId,
     if (!error.isEmpty())
         emit errorOccurred(error);
     if (secret == SecretStore::Secret::Password)
-        _pendingPassword = value;
+        _pendingPassword = error.isEmpty() ? value : QString();
     else
         _pendingPrivateKeyPassword = value;
     if (--_pendingSecretReads == 0)
@@ -399,9 +398,6 @@ void ConnectionController::handleSecretRead(const QString &profileId,
 
 ///
 /// \brief Reports whether the pending profile still lacks credentials its endpoint requires.
-///
-/// An empty private-key password is a legitimate answer, so it never counts as missing;
-/// what cannot be guessed is a login password or the certificate files to authenticate with.
 ///
 /// A profile keeps the paths of its certificate and key, not the files themselves, so one that
 /// was moved away or deleted counts as missing too: asking beats failing inside the backend.
@@ -412,7 +408,7 @@ bool ConnectionController::pendingCredentialsMissing() const
 {
     switch (_pendingProfile.authentication) {
     case ConnectionProfile::Authentication::Username:
-        return _pendingPassword.isEmpty();
+        return _pendingPassword.isNull();
     case ConnectionProfile::Authentication::Certificate:
         return _pendingProfile.clientCertificateFile.isEmpty()
             || _pendingProfile.privateKeyFile.isEmpty()
@@ -454,17 +450,12 @@ QString ConnectionController::pendingCredentialsWarning() const
 ///
 /// \brief Keeps the password just entered so the profile connects unattended next time.
 ///
-/// The secret is filed under the profile identifier, which saved sessions and favourites both
-/// carry, so either can find it again; a profile without one has nothing to key on. The
-/// private-key password is deliberately not kept: the backend refuses encrypted keys, so a
-/// stored one could only make every later connection of this profile fail.
-///
 void ConnectionController::storePendingCredentials()
 {
-    if (_pendingProfile.id.isEmpty() || _pendingPassword.isEmpty())
+    if (_pendingProfile.authentication != ConnectionProfile::Authentication::Username)
         return;
-    _secretStore->write(_pendingProfile.secretScope(), SecretStore::Secret::Password,
-                        _pendingPassword);
+    rememberPassword(_pendingProfile,
+                     _pendingPassword.isNull() ? QStringLiteral("") : _pendingPassword);
 }
 
 ///

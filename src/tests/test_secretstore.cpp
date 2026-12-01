@@ -32,8 +32,9 @@ class TestSecretStore : public QObject
 private slots:
     void isAvailableReflectsRequiredDependency();
     void roundTripWriteReadRemove();
+    void emptySecretReplacesExistingEntry();
     void distinctSecretsDoNotCollide();
-    void unstoredSecretReadsAsEmptyWithoutAnError();
+    void unstoredSecretReadsAsNullWithoutAnError();
 
 private:
     // Unique per run so the test never clobbers real stored credentials.
@@ -112,6 +113,33 @@ void TestSecretStore::roundTripWriteReadRemove()
 }
 
 ///
+/// \brief A zero-length password survives a write and remains distinguishable from removal.
+///
+void TestSecretStore::emptySecretReplacesExistingEntry()
+{
+    SecretStore store;
+    const QString profileId = uniqueProfileId();
+    const auto secret = SecretStore::Secret::Password;
+    const QString probeError = writeSync(store, profileId, secret, QStringLiteral("previous"));
+    if (!probeError.isEmpty())
+        QSKIP(qPrintable(probeError));
+
+    const QString writeError = writeSync(store, profileId, secret, QStringLiteral(""));
+    QString storedValue;
+    const QString readError = readSync(store, profileId, secret, &storedValue);
+    removeSync(store, profileId, secret);
+    QString removedValue = QStringLiteral("untouched");
+    const QString removedError = readSync(store, profileId, secret, &removedValue);
+
+    QVERIFY2(writeError.isEmpty(), qPrintable(writeError));
+    QVERIFY2(readError.isEmpty(), qPrintable(readError));
+    QVERIFY(!storedValue.isNull());
+    QVERIFY(storedValue.isEmpty());
+    QVERIFY2(removedError.isEmpty(), qPrintable(removedError));
+    QVERIFY(removedValue.isNull());
+}
+
+///
 /// \brief Password and PrivateKeyPassword are stored under distinct keys.
 ///
 void TestSecretStore::distinctSecretsDoNotCollide()
@@ -143,18 +171,23 @@ void TestSecretStore::distinctSecretsDoNotCollide()
 }
 
 ///
-/// \brief A profile with nothing stored reads back empty, so callers can ask the user instead.
+/// \brief A missing entry reads back as a null string.
 ///
-void TestSecretStore::unstoredSecretReadsAsEmptyWithoutAnError()
+void TestSecretStore::unstoredSecretReadsAsNullWithoutAnError()
 {
     SecretStore store;
+    const auto secret = SecretStore::Secret::Password;
+    const QString probeId = uniqueProfileId();
+    const QString probeError = writeSync(store, probeId, secret, QStringLiteral("probe"));
+    if (!probeError.isEmpty())
+        QSKIP(qPrintable(probeError));
+    removeSync(store, probeId, secret);
 
     QString value = QStringLiteral("untouched");
-    const QString readError =
-        readSync(store, uniqueProfileId(), SecretStore::Secret::Password, &value);
+    const QString readError = readSync(store, uniqueProfileId(), secret, &value);
 
     QVERIFY2(readError.isEmpty(), qPrintable(readError));
-    QVERIFY(value.isEmpty());
+    QVERIFY(value.isNull());
 }
 
 QTEST_MAIN(TestSecretStore)

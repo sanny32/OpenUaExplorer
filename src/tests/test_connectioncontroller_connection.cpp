@@ -24,9 +24,11 @@ private slots:
     void savedProfileWithoutSecretsDiscoversThenConnects();
     void savedProfileLoadsOnlyTheUserPassword();
     void storedPasswordConnectsWithoutPrompting();
+    void missingPasswordIsAskedForBeforeConnecting_data();
     void missingPasswordIsAskedForBeforeConnecting();
     void decliningTheCredentialsPromptAbortsTheConnection();
     void missingCertificateFileIsAskedForAgain();
+    void rejectedCredentialsAreAskedForAgain_data();
     void rejectedCredentialsAreAskedForAgain();
     void decliningAfterARejectionStopsRetrying();
     void discoveryFailureDoesNotConnect();
@@ -190,11 +192,19 @@ void TestConnectionControllerConnection::storedPasswordConnectsWithoutPrompting(
     QCOMPARE(backend.connectedPassword, QStringLiteral("stored-secret"));
 }
 
+void TestConnectionControllerConnection::missingPasswordIsAskedForBeforeConnecting_data()
+{
+    QTest::addColumn<QString>("readError");
+    QTest::newRow("missing") << QString();
+    QTest::newRow("unavailable") << QStringLiteral("Credential store unavailable");
+}
+
 ///
-/// \brief Without a stored password the provider is asked, and its answer is what connects.
+/// \brief The provider supplies the password when the credential store cannot.
 ///
 void TestConnectionControllerConnection::missingPasswordIsAskedForBeforeConnecting()
 {
+    QFETCH(QString, readError);
     FakeOpcUaBackend backend;
     FakeSecretStore secrets;
     FakeProfileStore profiles;
@@ -208,6 +218,9 @@ void TestConnectionControllerConnection::missingPasswordIsAskedForBeforeConnecti
     profile.endpointUrl = QStringLiteral("opc.tcp://localhost:4840");
     profile.authentication = ConnectionProfile::Authentication::Username;
     profile.username = QStringLiteral("operator");
+    const QString key = FakeSecretStore::key(profile.secretScope(), SecretStore::Secret::Password);
+    if (!readError.isEmpty())
+        secrets.errors.insert(key, readError);
     credentials.reply.accepted = true;
     credentials.reply.password = QStringLiteral("typed-secret");
 
@@ -300,11 +313,19 @@ void TestConnectionControllerConnection::missingCertificateFileIsAskedForAgain()
     QCOMPARE(backend.connectedProfile.clientCertificateFile, privateKeyPath);
 }
 
+void TestConnectionControllerConnection::rejectedCredentialsAreAskedForAgain_data()
+{
+    QTest::addColumn<QString>("storedPassword");
+    QTest::newRow("nonempty") << QStringLiteral("stale-secret");
+    QTest::newRow("empty") << QStringLiteral("");
+}
+
 ///
 /// \brief A password the server turns down is asked for again, with the reason shown.
 ///
 void TestConnectionControllerConnection::rejectedCredentialsAreAskedForAgain()
 {
+    QFETCH(QString, storedPassword);
     FakeOpcUaBackend backend;
     FakeSecretStore secrets;
     FakeProfileStore profiles;
@@ -318,11 +339,11 @@ void TestConnectionControllerConnection::rejectedCredentialsAreAskedForAgain()
     profile.endpointUrl = QStringLiteral("opc.tcp://localhost:4840");
     profile.authentication = ConnectionProfile::Authentication::Username;
     secrets.values.insert(FakeSecretStore::key(profile.secretScope(), SecretStore::Secret::Password),
-                          QStringLiteral("stale-secret"));
+                          storedPassword);
 
     controller.connectSavedProfile(profile);
     backend.completeDiscovery();
-    QCOMPARE(backend.connectedPassword, QStringLiteral("stale-secret"));
+    QCOMPARE(backend.connectedPassword, storedPassword);
     QCOMPARE(credentials.requests, 0);
 
     credentials.reply.accepted = true;
