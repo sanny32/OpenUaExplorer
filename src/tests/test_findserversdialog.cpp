@@ -72,6 +72,7 @@ class TestFindServersDialog : public QObject
 private slots:
     void initTestCase();
     void cleanup();
+    void openingDoesNotWriteDiscoveryHistory();
     void findButtonRequestsTheEnteredDiscoveryUrl();
     void emptyResultKeepsTheEmptyState();
     void findServersErrorIsShownInTheStatusLine();
@@ -152,6 +153,31 @@ void TestFindServersDialog::cleanup()
         QGuiApplication::restoreOverrideCursor();
     SettingsStore settings;
     settings.clear();
+}
+
+///
+/// \brief Verifies the default URL is available before anything is written to settings.
+///
+void TestFindServersDialog::openingDoesNotWriteDiscoveryHistory()
+{
+    const QString defaultUrl = QStringLiteral("opc.tcp://localhost:4840");
+    const QString editedUrl = QStringLiteral("opc.tcp://discovery:4840");
+    const QString historyKey = QStringLiteral("findServersDialog/endpointUrlHistory");
+    const QString lastUrlKey = QStringLiteral("findServersDialog/lastEndpointUrl");
+    {
+        FindServersDialog dialog;
+        auto *url = dialog.findChild<QComboBox *>(QStringLiteral("discoveryUrlComboBox"));
+        QVERIFY(url);
+        QCOMPARE(url->currentText(), defaultUrl);
+        SettingsStore settings;
+        QVERIFY(!settings.contains(historyKey));
+        QVERIFY(!settings.contains(lastUrlKey));
+        url->setEditText(editedUrl);
+    }
+
+    SettingsStore settings;
+    QCOMPARE(settings.value(historyKey).toStringList(), (QStringList{editedUrl, defaultUrl}));
+    QCOMPARE(settings.value(lastUrlKey).toString(), editedUrl);
 }
 
 void TestFindServersDialog::findButtonRequestsTheEnteredDiscoveryUrl()

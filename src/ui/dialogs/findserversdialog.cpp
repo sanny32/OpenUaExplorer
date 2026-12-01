@@ -33,7 +33,8 @@ constexpr auto discoveryHistoryGroup = "findServersDialog";
 FindServersDialog::FindServersDialog(QWidget *parent)
     : AppBaseDialog(parent)
     , ui(new Ui::FindServersDialog)
-    , _discoveryHistoryStore(QString::fromLatin1(discoveryHistoryGroup))
+    , _discoveryHistoryStore(QString::fromLatin1(discoveryHistoryGroup),
+                             {QStringLiteral("opc.tcp://localhost:4840")})
 {
     ui->setupUi(this);
     ui->useEndpointButton->setColors(
@@ -98,11 +99,6 @@ EndpointInfo FindServersDialog::selectedEndpoint() const
 ///
 void FindServersDialog::setupHistory()
 {
-    QStringList defaults;
-    for (int index = 0; index < ui->discoveryUrlComboBox->count(); ++index)
-        defaults.append(ui->discoveryUrlComboBox->itemText(index));
-
-    _discoveryHistoryStore.seedIfUninitialized(defaults);
     const QStringList history = _discoveryHistoryStore.history();
 
     ui->discoveryUrlComboBox->setHistory(history);

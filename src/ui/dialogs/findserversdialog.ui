@@ -49,11 +49,6 @@
         <property name="editable">
          <bool>true</bool>
         </property>
-        <item>
-         <property name="text">
-          <string notr="true">opc.tcp://localhost:4840</string>
-         </property>
-        </item>
        </widget>
       </item>
       <item>

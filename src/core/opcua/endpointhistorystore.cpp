@@ -4,6 +4,8 @@
 #include "endpointhistorystore.h"
 #include "settingsstore.h"
 
+#include <utility>
+
 namespace {
 constexpr int maximumEndpointHistorySize = 10;
 }
@@ -11,10 +13,12 @@ constexpr int maximumEndpointHistorySize = 10;
 ///
 /// \brief Binds the store to a settings group.
 /// \param group Settings group holding the history keys.
+/// \param defaultHistory URLs to display until the first history change.
 ///
-EndpointHistoryStore::EndpointHistoryStore(QString group)
+EndpointHistoryStore::EndpointHistoryStore(QString group, QStringList defaultHistory)
     : _lastUrlKey(group + QStringLiteral("/lastEndpointUrl"))
     , _historyKey(group + QStringLiteral("/endpointUrlHistory"))
+    , _defaultHistory(std::move(defaultHistory))
 {
 }
 
@@ -48,7 +52,7 @@ void EndpointHistoryStore::seedIfUninitialized(const QStringList &endpointUrls) 
 QStringList EndpointHistoryStore::history() const
 {
     SettingsStore settings;
-    QStringList result = settings.value(_historyKey).toStringList();
+    QStringList result = storedHistory(settings);
     const QString lastEndpoint = settings.value(_lastUrlKey).toString().trimmed();
     if (!lastEndpoint.isEmpty()) {
         result.removeAll(lastEndpoint);
@@ -68,7 +72,7 @@ void EndpointHistoryStore::save(const QString &endpointUrl) const
         return;
 
     SettingsStore settings;
-    QStringList result = settings.value(_historyKey).toStringList();
+    QStringList result = storedHistory(settings);
     result.removeAll(normalized);
     result.prepend(normalized);
     while (result.size() > maximumEndpointHistorySize)
@@ -89,7 +93,7 @@ void EndpointHistoryStore::remove(const QString &endpointUrl) const
         return;
 
     SettingsStore settings;
-    QStringList result = settings.value(_historyKey).toStringList();
+    QStringList result = storedHistory(settings);
     result.removeAll(normalized);
     settings.setValue(_historyKey, result);
 
@@ -97,4 +101,15 @@ void EndpointHistoryStore::remove(const QString &endpointUrl) const
         settings.remove(_lastUrlKey);
 
     settings.sync();
+}
+
+///
+/// \brief Falls back to defaults only when neither history key has been written.
+///
+QStringList EndpointHistoryStore::storedHistory(const QSettings &settings) const
+{
+    const QVariant history = settings.value(_historyKey);
+    if (!history.isValid() && !_defaultHistory.isEmpty() && !settings.contains(_lastUrlKey))
+        return _defaultHistory;
+    return history.toStringList();
 }

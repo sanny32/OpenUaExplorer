@@ -301,8 +301,9 @@ void ConnectionDialog::setupConnections()
     });
     connect(ui->discoveryUrlComboBox, &HistoryComboBox::itemRemoved,
             this, &ConnectionDialog::forgetEndpointUrl);
+    // Let the combo box finish handling its popup event before entering a modal loop.
     connect(ui->discoveryUrlComboBox, &HistoryComboBox::actionTriggered,
-            this, &ConnectionDialog::findServers);
+            this, &ConnectionDialog::findServers, Qt::QueuedConnection);
     connect(ui->discoveryUrlComboBox->lineEdit(), &QLineEdit::textEdited,
             this, [this](const QString &text) {
         resetDiscovery();
@@ -509,6 +510,8 @@ void ConnectionDialog::resetDiscovery()
 ///
 void ConnectionDialog::discoverEndpoints()
 {
+    if (_discoveringEndpoints)
+        return;
     if (!_service) {
         _connectAfterDiscovery = false;
         MessageBoxDialog::critical(this, tr("OPC UA Unavailable"),
@@ -520,8 +523,6 @@ void ConnectionDialog::discoverEndpoints()
     const ConnectionProfile settings = profile();
     resetDiscovery();
     ui->statusLabel->setText(tr("Discovering endpoints..."));
-    ui->getEndpointsButton->setEnabled(false);
-    ui->connectButton->setEnabled(false);
     beginEndpointDiscovery();
     _service->discoverEndpoints(url, settings.backend, settings.endpointTimeoutMs);
 }
@@ -529,12 +530,10 @@ void ConnectionDialog::discoverEndpoints()
 ///
 /// \brief Browses a discovery server and adopts the endpoint the user picks there.
 ///
-/// The child dialog runs GetEndpoints on the same backend, so this dialog stops
-/// listening for discovery results while it is open; otherwise every branch the user
-/// expands would overwrite the endpoint table here.
-///
 void ConnectionDialog::findServers()
 {
+    if (_discoveringEndpoints)
+        return;
     if (!_service) {
         MessageBoxDialog::critical(this, tr("OPC UA Unavailable"),
                                    tr("The OPC UA backend is unavailable."));
@@ -542,6 +541,7 @@ void ConnectionDialog::findServers()
     }
 
     const ConnectionProfile settings = profile();
+    // Both dialogs receive GetEndpoints results from the same backend signal.
     disconnect(_service, &OpcUaBackend::endpointsDiscovered,
                this, &ConnectionDialog::handleEndpoints);
 
@@ -577,8 +577,6 @@ void ConnectionDialog::findServers()
 void ConnectionDialog::handleEndpoints(QList<EndpointInfo> endpoints, const QString &error)
 {
     endEndpointDiscovery();
-    ui->getEndpointsButton->setEnabled(true);
-    ui->connectButton->setEnabled(true);
     if (!error.isEmpty()) {
         _connectAfterDiscovery = false;
         _pendingSecurityPolicy.clear();
@@ -606,25 +604,29 @@ void ConnectionDialog::handleEndpoints(QList<EndpointInfo> endpoints, const QStr
 }
 
 ///
-/// \brief Shows the application wait cursor during endpoint discovery.
+/// \brief Prevents competing discovery requests and shows the wait cursor.
 ///
 void ConnectionDialog::beginEndpointDiscovery()
 {
-    if (_endpointDiscoveryCursorActive)
-        return;
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    _endpointDiscoveryCursorActive = true;
+    _discoveringEndpoints = true;
+    ui->getEndpointsButton->setEnabled(false);
+    ui->connectButton->setEnabled(false);
+    ui->discoveryUrlComboBox->setEnabled(false);
 }
 
 ///
-/// \brief Removes the wait cursor installed for endpoint discovery.
+/// \brief Restores the connection controls and cursor after endpoint discovery.
 ///
 void ConnectionDialog::endEndpointDiscovery()
 {
-    if (!_endpointDiscoveryCursorActive)
+    if (!_discoveringEndpoints)
         return;
     QGuiApplication::restoreOverrideCursor();
-    _endpointDiscoveryCursorActive = false;
+    _discoveringEndpoints = false;
+    ui->getEndpointsButton->setEnabled(true);
+    ui->connectButton->setEnabled(true);
+    ui->discoveryUrlComboBox->setEnabled(true);
 }
 
 ///

@@ -8,6 +8,7 @@
 
 #include <QTest>
 
+#include "dialogs/findserversdialog.h"
 #include "test_connectiondialog_support.h"
 
 ///
@@ -22,6 +23,7 @@ private slots:
     void cleanup();
     void discoveryPopulatesEndpointModelAndAuthentication();
     void endpointsWidgetSelectsAPolicyAndModePair();
+    void findServersIsUnavailableDuringEndpointDiscovery();
     void closingDuringDiscoveryRestoresCursor();
 
 private:
@@ -145,6 +147,61 @@ void TestConnectionDialogDiscovery::closingDuringDiscoveryRestoresCursor()
         QVERIFY(QGuiApplication::overrideCursor());
     }
     QVERIFY(!QGuiApplication::overrideCursor());
+}
+
+///
+/// \brief Verifies opening Find Servers cannot divert a pending GetEndpoints result.
+///
+void TestConnectionDialogDiscovery::findServersIsUnavailableDuringEndpointDiscovery()
+{
+    DialogFakeBackend backend;
+    ConnectionDialog dialog;
+    dialog.setBackend(&backend);
+    auto *url = dialog.findChild<HistoryComboBox *>(QStringLiteral("discoveryUrlComboBox"));
+    auto *discoverButton = dialog.findChild<QPushButton *>(QStringLiteral("getEndpointsButton"));
+    auto *connectButton = dialog.findChild<QPushButton *>(QStringLiteral("connectButton"));
+    auto *status = dialog.findChild<QLabel *>(QStringLiteral("statusLabel"));
+    QVERIFY(url);
+    QVERIFY(discoverButton);
+    QVERIFY(connectButton);
+    QVERIFY(status);
+
+    discoverButton->click();
+    QCOMPARE(backend.discoveryCalls, 1);
+    QVERIFY(!url->isEnabled());
+    QTimer modalCheck;
+    bool opened = false;
+    connect(&modalCheck, &QTimer::timeout, &dialog, [&] {
+        if (auto *child = dialog.findChild<FindServersDialog *>()) {
+            opened = true;
+            modalCheck.stop();
+            child->reject();
+        }
+    });
+
+    modalCheck.start(0);
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "findServers"));
+    modalCheck.stop();
+    QVERIFY(!opened);
+    QVERIFY(QGuiApplication::overrideCursor());
+
+    const QString error = QStringLiteral("Endpoint discovery timed out.");
+    emit backend.endpointsDiscovered({}, error);
+    QCOMPARE(status->text(), error);
+    QVERIFY(url->isEnabled());
+    QVERIFY(discoverButton->isEnabled());
+    QVERIFY(connectButton->isEnabled());
+    QVERIFY(!QGuiApplication::overrideCursor());
+
+    modalCheck.start(0);
+    emit url->actionTriggered();
+    QVERIFY(!opened);
+    QTRY_VERIFY(opened);
+
+    discoverButton->click();
+    QCOMPARE(backend.discoveryCalls, 2);
+    emit backend.endpointsDiscovered({}, error);
+    QVERIFY(discoverButton->isEnabled());
 }
 
 QTEST_MAIN(TestConnectionDialogDiscovery)
