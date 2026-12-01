@@ -118,12 +118,23 @@ void TestQtOpcUaInternals::mapsEndpointsAndReferences()
 
     QOpcUaEndpointDescription httpsEndpoint = endpoint;
     httpsEndpoint.setEndpointUrl(QStringLiteral("opc.https://localhost:53443"));
+    QOpcUaEndpointDescription wildcard = endpoint;
+    wildcard.setEndpointUrl(QStringLiteral("opc.tcp://0.0.0.0:48012/ua%2Fserver"));
+    QOpcUaEndpointDescription wildcardV6 = endpoint;
+    wildcardV6.setEndpointUrl(QStringLiteral("opc.tcp://[::]:4840"));
+    QOpcUaEndpointDescription unsupported = wildcard;
+    unsupported.setSecurityPolicy(QStringLiteral("unsupported"));
     const QVector<QOpcUaEndpointDescription> transportFiltered =
-        QtOpcUaResultMapper::endpointsWithSupportedPolicy({endpoint, httpsEndpoint},
-                                                          {QStringLiteral("policy")},
-                                                          QStringLiteral("opc.tcp"));
-    QCOMPARE(transportFiltered.size(), 1);
+        QtOpcUaResultMapper::endpointsWithSupportedPolicy(
+            {endpoint, httpsEndpoint, wildcard, wildcardV6, unsupported},
+            {QStringLiteral("policy")}, QUrl(QStringLiteral("opc.tcp://test-host:1234")));
+    QCOMPARE(transportFiltered.size(), 3);
     QCOMPARE(transportFiltered.first().endpointUrl(), endpoint.endpointUrl());
+    QCOMPARE(transportFiltered.at(1).endpointUrl(),
+             QStringLiteral("opc.tcp://test-host:48012/ua%2Fserver"));
+    QCOMPARE(transportFiltered.at(1).serverCertificate(), wildcard.serverCertificate());
+    QCOMPARE(transportFiltered.at(1).userIdentityTokens(), wildcard.userIdentityTokens());
+    QCOMPARE(transportFiltered.at(2).endpointUrl(), QStringLiteral("opc.tcp://test-host:4840"));
 
     QOpcUaReferenceDescription reference;
     reference.setTargetNodeId(QOpcUaExpandedNodeId(QStringLiteral("ns=2;s=Value")));
