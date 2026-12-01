@@ -50,6 +50,9 @@
       <enum>Qt::Vertical</enum>
      </property>
      <widget class="TreeView" name="addressTree">
+      <property name="selectionMode">
+       <enum>QAbstractItemView::ExtendedSelection</enum>
+      </property>
       <property name="alternatingRowColors">
        <bool>false</bool>
       </property>

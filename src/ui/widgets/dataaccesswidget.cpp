@@ -47,30 +47,25 @@
 namespace {
 
 ///
-/// \brief Reads a dropped variable node from address-space MIME data.
-/// \param mimeData MIME data to read.
-/// \param node Destination for the decoded node.
-/// \return True when the data contains a variable node with a NodeId.
+/// \brief Identifies objects eligible for the folder-drop workflow.
 ///
-bool decodeDroppedVariable(const QMimeData *mimeData, OpcUaNodeInfo *node)
+bool isDroppedFolder(const OpcUaNodeInfo &node)
 {
-    if (!AddressSpaceMime::decodeNode(mimeData, node))
-        return false;
-    return OpcUa::isVariable(node->nodeClass) && !node->nodeId.isEmpty();
+    return (node.nodeClass & OpcUa::Object) != 0 && node.hasChildren;
 }
 
 ///
-/// \brief Reads a dropped container node from address-space MIME data.
+/// \brief Keeps the dragged nodes that can contribute variables to the data table.
 /// \param mimeData MIME data to read.
-/// \param node Destination for the decoded node.
-/// \return True when the data contains an Object node that may hold variables.
 ///
-bool decodeDroppedFolder(const QMimeData *mimeData, OpcUaNodeInfo *node)
+QVector<OpcUaNodeInfo> decodeDroppedNodes(const QMimeData *mimeData)
 {
-    if (!AddressSpaceMime::decodeNode(mimeData, node))
-        return false;
-    return (node->nodeClass & OpcUa::Object) != 0 && node->hasChildren
-        && !node->nodeId.isEmpty();
+    QVector<OpcUaNodeInfo> nodes = AddressSpaceMime::decodeNodes(mimeData);
+    nodes.removeIf([](const OpcUaNodeInfo &node) {
+        return node.nodeId.isEmpty()
+            || (!OpcUa::isVariable(node.nodeClass) && !isDroppedFolder(node));
+    });
+    return nodes;
 }
 
 } // namespace
@@ -505,9 +500,7 @@ bool DataAccessWidget::eventFilter(QObject *watched, QEvent *event)
 
     if (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove) {
         auto *dragEvent = static_cast<QDragMoveEvent *>(event);
-        OpcUaNodeInfo node;
-        if (decodeDroppedVariable(dragEvent->mimeData(), &node)
-            || decodeDroppedFolder(dragEvent->mimeData(), &node)) {
+        if (!decodeDroppedNodes(dragEvent->mimeData()).isEmpty()) {
             dragEvent->setDropAction(Qt::CopyAction);
             dragEvent->accept();
             return true;
@@ -518,15 +511,14 @@ bool DataAccessWidget::eventFilter(QObject *watched, QEvent *event)
 
     if (event->type() == QEvent::Drop) {
         auto *dropEvent = static_cast<QDropEvent *>(event);
-        OpcUaNodeInfo node;
-        if (decodeDroppedVariable(dropEvent->mimeData(), &node)) {
-            emit nodeDropRequested(node.nodeId);
-            dropEvent->setDropAction(Qt::CopyAction);
-            dropEvent->accept();
-            return true;
-        }
-        if (decodeDroppedFolder(dropEvent->mimeData(), &node)) {
-            emit folderDropRequested(node.nodeId);
+        const QVector<OpcUaNodeInfo> nodes = decodeDroppedNodes(dropEvent->mimeData());
+        if (!nodes.isEmpty()) {
+            for (const OpcUaNodeInfo &node : nodes) {
+                if (OpcUa::isVariable(node.nodeClass))
+                    emit nodeDropRequested(node.nodeId);
+                else
+                    emit folderDropRequested(node.nodeId);
+            }
             dropEvent->setDropAction(Qt::CopyAction);
             dropEvent->accept();
             return true;

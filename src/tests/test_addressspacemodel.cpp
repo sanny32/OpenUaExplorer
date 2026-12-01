@@ -217,6 +217,20 @@ void TestAddressSpaceModel::dragMimeIncludesNodesWithNodeId()
     QCOMPARE(decoded.typeDefinitionId, object.typeDefinitionId);
     QCOMPARE(decoded.nodeClass, object.nodeClass);
     QCOMPARE(decoded.eventNotifier, object.eventNotifier);
+
+    QScopedPointer<QMimeData> selectionMime(
+        model.mimeData({objectIndex, QModelIndex(), variableIndex, objectIndex}));
+    const auto nodes = AddressSpaceMime::decodeNodes(selectionMime.data());
+    QCOMPARE(nodes.size(), 2);
+    QCOMPARE(nodes.at(0).nodeId, object.nodeId);
+    QCOMPARE(nodes.at(1).nodeId, variable.nodeId);
+    QVERIFY(!AddressSpaceMime::decodeNode(selectionMime.data(), &decoded));
+
+    const QString mimeType = AddressSpaceMime::nodeMimeType();
+    QByteArray payload = selectionMime->data(mimeType);
+    payload.chop(1);
+    selectionMime->setData(mimeType, payload);
+    QVERIFY(AddressSpaceMime::decodeNodes(selectionMime.data()).isEmpty());
 }
 
 ///
