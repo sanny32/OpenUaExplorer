@@ -1,0 +1,64 @@
+Keep using the configured URL when the server advertises a wildcard listen address.
+
+diff --git a/src/3rdparty/open62541/open62541.c b/src/3rdparty/open62541/open62541.c
+--- a/src/3rdparty/open62541/open62541.c
++++ b/src/3rdparty/open62541/open62541.c
+@@ -93861,9 +93861,26 @@
++static UA_Boolean
++isWildcardHost(const UA_String *host) {
++    const UA_String anyIPv4 = UA_STRING_STATIC("0.0.0.0");
++    const UA_String anyIPv6 = UA_STRING_STATIC("::");
++    return UA_String_equal(host, &anyIPv4) || UA_String_equal(host, &anyIPv6);
++}
++
++static UA_Boolean
++isWildcardEndpointUrl(const UA_String *url) {
++    UA_String host = UA_STRING_NULL;
++    UA_UInt16 port;
++    return UA_parseEndpointUrl(url, &host, &port, NULL) == UA_STATUSCODE_GOOD &&
++           isWildcardHost(&host);
++}
++
+ /* Get the EndpointUrl to be used right now.
+  * This is adjusted during the discovery process.
+  * We fall back if connecting to an EndpointUrl fails. */
+ static UA_String
+ getEndpointUrl(UA_Client *client) {
+-    if(client->endpoint.endpointUrl.length > 0)
++    if(isWildcardEndpointUrl(&client->endpoint.endpointUrl))
++        return client->config.endpointUrl;
++    if(client->endpoint.endpointUrl.length > 0)
+         return client->endpoint.endpointUrl;
+     if(client->discoveryUrl.length > 0)
+         return client->discoveryUrl;
+@@ -95307,12 +95324,13 @@
+      * was selected, then we use the endpointUrl for the HEL message. */
++    UA_String endpointUrl = getEndpointUrl(client);
+     if(client->discoveryUrl.length > 0 &&
+-       !UA_String_equal(&client->discoveryUrl, &client->endpoint.endpointUrl)) {
++       !UA_String_equal(&client->discoveryUrl, &endpointUrl)) {
+         UA_LOG_INFO(client->config.logging, UA_LOGCATEGORY_CLIENT,
+                     "The selected endpoint defines an EndpointUrl %S different "
+                     "from the Url %S used to connect before calling "
+                     "GetEndpoints. Close the SecureChannel and reconnect with "
+                     "the new EndpointUrl to ensure the Endpoint is available.",
+-                    client->discoveryUrl, client->endpoint.endpointUrl);
++                    client->discoveryUrl, endpointUrl);
+         closeSecureChannel(client);
+         return;
+     }
+@@ -95435,6 +95453,6 @@
+             UA_StatusCode res =
+                 UA_parseEndpointUrl(&server->discoveryUrls[j], &hostname, &port, &path);
+-            if(res != UA_STATUSCODE_GOOD)
++            if(res != UA_STATUSCODE_GOOD || isWildcardHost(&hostname))
+                 continue;
+ 
+             /* Use this DiscoveryUrl in the client */
+@@ -95629,5 +95647,5 @@
+     request.requestedSessionTimeout = client->config.requestedSessionTimeout;
+     request.maxResponseMessageSize = UA_INT32_MAX;
+-    request.endpointUrl = client->endpoint.endpointUrl;
++    request.endpointUrl = getEndpointUrl(client);
+     request.clientDescription = client->config.clientDescription;
+     request.sessionName = client->config.sessionName;

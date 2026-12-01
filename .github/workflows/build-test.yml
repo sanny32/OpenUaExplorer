@@ -31,10 +31,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            qt: '6.9.3'
-            cmake_extra: '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_LINKER_TYPE=MOLD'
-
           - os: windows-latest
             qt: '6.9.3'
 
@@ -58,23 +54,6 @@ jobs:
           max-size: 1G
           save: ${{ github.event_name == 'push' }}
 
-      - name: Install Linux build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            dbus \
-            gnome-keyring \
-            ninja-build \
-            libsecret-1-dev \
-            libsecret-tools \
-            libssl-dev \
-            libgl1-mesa-dev \
-            libxkbcommon-x11-0 \
-            mold \
-            python3-dbus \
-            python3-gi
-
       - name: Install Ninja (Windows)
         if: runner.os == 'Windows'
         uses: seanmiddleditch/gha-setup-ninja@v5
@@ -94,9 +73,7 @@ jobs:
           modules: qtcharts
           cache: true
 
-      # On Linux CMake finds the distribution's libssl-dev installed above.
       - name: Set up OpenSSL
-        if: runner.os != 'Linux'
         uses: ./.github/actions/setup-openssl
 
       - name: Install test dependencies
@@ -107,7 +84,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: build/_deps/qtopcua-install
-          key: qtopcua-${{ matrix.os }}-${{ matrix.qt }}-${{ hashFiles('src/cmake/qtopcua.cmake', 'src/cmake/patches/*.patch') }}
+          key: qtopcua-${{ matrix.os }}-${{ matrix.qt }}-${{ hashFiles('src/cmake/qtopcua*.cmake', 'src/cmake/patches/**/*.patch') }}
 
       - name: Configure
         run: >
@@ -132,14 +109,7 @@ jobs:
           prefix: qtopcua-${{ matrix.os }}-${{ matrix.qt }}-
           keep: ${{ steps.qtopcua-cache.outputs.cache-primary-key }}
 
-      - name: Build and run tests (Linux)
-        if: runner.os == 'Linux'
-        run: >
-          dbus-run-session -- bash tools/with_session_services.sh
-          cmake --build build --config Release --parallel --target ouaexp ouaexp_check
-
       - name: Build and run tests
-        if: runner.os != 'Linux'
         run: cmake --build build --config Release --parallel --target ouaexp ouaexp_check
 
       # The restored entry is already on disk; ccache-action saves its successor after the job.
@@ -148,30 +118,6 @@ jobs:
         uses: ./.github/actions/drop-stale-caches
         with:
           prefix: ccache-build-test-${{ matrix.os }}-${{ matrix.qt }}-
-
-      # Reproduces issue #12: a host Qt that ships its own Qt OpcUa must not shadow the patched
-      # bundled headers. The Qt installed here has no Qt OpcUa, so the collision is staged with a
-      # decoy header; reconfiguring is enough, because the check in qtopcua.cmake compiles and
-      # links the patched API through the real Qt6::OpcUa interface.
-      - name: Check patched Qt OpcUa headers win over a host Qt OpcUa
-        if: runner.os == 'Linux'
-        run: |
-          set -eo pipefail
-          qt_dir=$(sed -n 's/^Qt6_DIR:PATH=//p' build/CMakeCache.txt)
-          qt_include=$(dirname "$(dirname "$(dirname "$qt_dir")")")/include
-          test -d "$qt_include/QtCore"
-          decoy="$qt_include/QtOpcUa"
-          trap 'rm -rf "$decoy"' EXIT
-          mkdir -p "$decoy"
-          cat > "$decoy/qopcuaconnectionsettings.h" <<'EOF'
-          #ifndef QOPCUACONNECTIONSETTINGS_H
-          #define QOPCUACONNECTIONSETTINGS_H
-          class QOpcUaConnectionSettings {};
-          #endif
-          EOF
-          cmake -S src -B build -G Ninja 2>&1 | tee configure.log
-          grep -q "Host Qt ships Qt OpcUa headers in $qt_include" configure.log
-          rm -f configure.log
 
   coverage:
     name: Coverage (${{ matrix.os }}, Qt ${{ matrix.qt }})
@@ -222,13 +168,12 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install -r tools/requirements.txt
 
-      # Shares the tests job's cache entry, which matches on path as well as key.
       - name: Restore Qt OpcUa build
         id: qtopcua-cache
         uses: actions/cache/restore@v5
         with:
           path: build/_deps/qtopcua-install
-          key: qtopcua-${{ matrix.os }}-${{ matrix.qt }}-${{ hashFiles('src/cmake/qtopcua.cmake', 'src/cmake/patches/*.patch') }}
+          key: qtopcua-${{ matrix.os }}-${{ matrix.qt }}-${{ hashFiles('src/cmake/qtopcua*.cmake', 'src/cmake/patches/**/*.patch') }}
 
       - name: Run coverage
         run: >
@@ -252,6 +197,26 @@ jobs:
         with:
           path: build/_deps/qtopcua-install
           key: ${{ steps.qtopcua-cache.outputs.cache-primary-key }}
+
+      # Reproduce issue #12 with a conflicting host header during the configure-time check.
+      - name: Check patched Qt OpcUa headers win over a host Qt OpcUa
+        run: |
+          set -eo pipefail
+          qt_dir=$(sed -n 's/^Qt6_DIR:PATH=//p' build/CMakeCache.txt)
+          qt_include=$(dirname "$(dirname "$(dirname "$qt_dir")")")/include
+          test -d "$qt_include/QtCore"
+          decoy="$qt_include/QtOpcUa"
+          mkdir "$decoy"
+          trap 'rm -rf "$decoy"' EXIT
+          cat > "$decoy/qopcuaconnectionsettings.h" <<'EOF'
+          #ifndef QOPCUACONNECTIONSETTINGS_H
+          #define QOPCUACONNECTIONSETTINGS_H
+          class QOpcUaConnectionSettings {};
+          #endif
+          EOF
+          cmake -S src -B build -G Ninja 2>&1 | tee configure.log
+          grep -q "Host Qt ships Qt OpcUa headers in $qt_include" configure.log
+          rm -f configure.log
 
       - name: Upload coverage report
         if: always()

@@ -1,0 +1,52 @@
+Preserve semicolons in string NodeId identifiers.
+
+diff --git a/src/opcua/client/qopcuatype.cpp b/src/opcua/client/qopcuatype.cpp
+--- a/src/opcua/client/qopcuatype.cpp
++++ b/src/opcua/client/qopcuatype.cpp
+@@ -773,34 +773,31 @@ bool QOpcUa::nodeIdStringSplit(const QString &nodeIdString, quint16 *nsIndex, QS
+ {
+     quint16 namespaceIndex = 0;
+ 
+-    QStringList components = nodeIdString.split(';'_L1);
+-
+-    if (components.size() > 2)
+-        return false;
+-
+-    static const QRegularExpression namespaceRegex(u"^ns=[0-9]+"_s);
+-    if (components.size() == 2 && components.at(0).contains(namespaceRegex)) {
++    QStringView id(nodeIdString);
++    if (id.startsWith(QLatin1String("ns="))) {
++        const qsizetype separator = id.indexOf(QLatin1Char(';'));
++        if (separator < 0)
++            return false;
+         bool success = false;
+-        uint ns = QStringView(components.at(0)).mid(3).toUInt(&success);
++        uint ns = id.mid(3, separator - 3).toUInt(&success);
+         if (!success || ns > (std::numeric_limits<quint16>::max)())
+             return false;
+         namespaceIndex = ns;
++        id = id.mid(separator + 1);
+     }
+ 
+-    if (components.last().size() < 3)
++    if (id.size() < 3 || id.at(1) != QLatin1Char('=')
++            || !QLatin1String("isgb").contains(id.at(0)))
+         return false;
+-
+-    static const QRegularExpression identifierRegex(u"^[isgb]="_s);
+-    if (!components.last().contains(identifierRegex))
++    if (id.at(0) != QLatin1Char('s') && id.mid(2).contains(QLatin1Char(';')))
+         return false;
+ 
+     if (nsIndex)
+         *nsIndex = namespaceIndex;
+     if (identifier)
+-        *identifier = QStringView(components.last()).mid(2).toString();
++        *identifier = id.mid(2).toString();
+     if (identifierType)
+-        *identifierType = components.last().at(0).toLatin1();
+-
++        *identifierType = id.at(0).toLatin1();
+     return true;
+ }
+ 
