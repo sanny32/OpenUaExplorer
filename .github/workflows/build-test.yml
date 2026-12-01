@@ -107,7 +107,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: build/_deps/qtopcua-install
-          key: qtopcua-${{ matrix.os }}-${{ matrix.qt }}-${{ hashFiles('src/cmake/qtopcua.cmake', 'src/cmake/patches/*.patch') }}
+          key: qtopcua-${{ matrix.os }}-${{ matrix.qt }}-${{ hashFiles('src/cmake/qtopcua*.cmake', 'src/cmake/patches/**/*.patch') }}
 
       - name: Configure
         run: >
@@ -228,7 +228,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: build/_deps/qtopcua-install
-          key: qtopcua-${{ matrix.os }}-${{ matrix.qt }}-${{ hashFiles('src/cmake/qtopcua.cmake', 'src/cmake/patches/*.patch') }}
+          key: qtopcua-${{ matrix.os }}-${{ matrix.qt }}-${{ hashFiles('src/cmake/qtopcua*.cmake', 'src/cmake/patches/**/*.patch') }}
 
       - name: Run coverage
         run: >

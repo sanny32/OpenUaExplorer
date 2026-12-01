@@ -46,6 +46,18 @@ jobs:
       - name: Test OpenSSL version selection
         run: bash src/tests/test_build_openssl.sh
 
+      - name: Test Qt OpcUa patch compatibility
+        run: |
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          cd "$work"
+          for version in 6.9.3 6.10.3 6.12.1; do
+            git clone --quiet --depth 1 --branch "v$version" --config advice.detachedHead=false \
+              https://code.qt.io/qt/qtopcua.git "$version"
+            cmake -DQTOPCUA_VERSION="$version" -DQTOPCUA_SOURCE_DIR="$work/$version" \
+              -P "$GITHUB_WORKSPACE/src/tests/test_qtopcua_patches.cmake"
+          done
+
   build:
     name: Run build.sh on ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}

@@ -1,5 +1,6 @@
 include(FetchContent)
 find_package(Git REQUIRED)
+include("${CMAKE_CURRENT_LIST_DIR}/qtopcua_patches.cmake")
 
 function(ouaexp_copy_qtopcua_runtime target_name)
     if(WIN32)
@@ -92,51 +93,6 @@ function(ouaexp_find_qtopcua_config out_var)
     endif()
 
     set(${out_var} "${config_file}" PARENT_SCOPE)
-endfunction()
-
-function(ouaexp_normalize_patch patch out_var)
-    get_filename_component(name "${patch}" NAME)
-    set(normalized "${CMAKE_BINARY_DIR}/qtopcua-patches/${name}")
-    configure_file("${patch}" "${normalized}" @ONLY NEWLINE_STYLE UNIX)
-    set(${out_var} "${normalized}" PARENT_SCOPE)
-endfunction()
-
-# Applies the cmake/patches fixes to the fetched Qt OpcUa backend. Each patch carries a header
-# explaining why it exists; one that no longer applies is a hard error rather than a silently
-# dropped workaround.
-function(ouaexp_patch_qtopcua source_dir)
-    if(NOT EXISTS "${source_dir}/.git")
-        return()
-    endif()
-    file(GLOB patches "${CMAKE_CURRENT_LIST_DIR}/patches/*.patch")
-    list(SORT patches)
-    foreach(patch IN LISTS patches)
-        get_filename_component(name "${patch}" NAME)
-        ouaexp_normalize_patch("${patch}" patch)
-        execute_process(
-            COMMAND ${GIT_EXECUTABLE} apply --reverse --check -C1 "${patch}"
-            WORKING_DIRECTORY "${source_dir}"
-            RESULT_VARIABLE already_applied
-            OUTPUT_QUIET ERROR_QUIET
-        )
-        if(already_applied EQUAL 0)
-            continue()
-        endif()
-        execute_process(
-            COMMAND ${GIT_EXECUTABLE} apply -C1 "${patch}"
-            WORKING_DIRECTORY "${source_dir}"
-            RESULT_VARIABLE applied
-            ERROR_VARIABLE apply_error
-        )
-        if(NOT applied EQUAL 0)
-            message(FATAL_ERROR
-                "The Qt OpcUa patch ${name} does not apply to qtopcua ${QTOPCUA_VERSION}: "
-                "${apply_error}Rebase the patch onto the new sources, or drop it if the "
-                "upstream defect it works around is fixed.")
-        endif()
-        message(STATUS "Applied Qt OpcUa patch ${name}")
-        set(OUAEXP_QTOPCUA_PATCHED TRUE PARENT_SCOPE)
-    endforeach()
 endfunction()
 
 # Host Qt installations that ship their own Qt OpcUa (MSYS2, distribution packages) put its
