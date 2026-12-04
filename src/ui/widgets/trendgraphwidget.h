@@ -205,7 +205,7 @@ public:
 
 public slots:
     ///
-    /// \brief Applies the timestamp display mode and re-feeds the chart.
+    /// \brief Applies the timestamp display mode to the chart.
     /// \param mode Local time or UTC.
     ///
     void setTimestampMode(AppSettings::TimestampMode mode);
@@ -297,6 +297,7 @@ private:
     void refreshHistory();
     void refreshLiveView();
     void extendLiveSeries(qint64 endMsEpoch);
+    qint64 liveWindowEnd() const;
     void applyWindow();
     void updateIntervalBar(qint64 startMs, qint64 endMs);
     void subscribeNode(const QString &nodeId);
@@ -307,8 +308,6 @@ private:
     void exportChart();
     void applyTheme();
     void refeedSeries(const TrendSeries &series);
-    qreal toChartX(qreal epochMs) const;
-    qreal fromChartX(qreal chartX) const;
     QColor paletteColor(int index) const;
 
     Ui::TrendGraphWidget *ui;

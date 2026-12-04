@@ -27,13 +27,17 @@ class QPointF;
 /// \brief Time-series chart abstraction with multiple line series.
 ///
 /// Implementations own a QWidget exposed through widget(); callers embed that
-/// widget in their layout. X values are milliseconds since the Unix epoch; the
-/// caller decides whether they encode local or UTC wall-clock time.
+/// widget in their layout. X values are milliseconds since the Unix epoch.
 ///
 class IChartView
 {
 public:
     virtual ~IChartView() = default;
+
+    ///
+    /// \brief Selects UTC or local time for axis labels and point tooltips.
+    ///
+    virtual void setUtcDisplay(bool utc) = 0;
 
     ///
     /// \brief Returns the embeddable view widget owned by the chart.

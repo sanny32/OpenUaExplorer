@@ -12,6 +12,7 @@
 
 #include <QString>
 
+#include "appsettings.h"
 #include "dialogs/appbasedialog.h"
 #include "models/subscriptionitem.h"
 #include "models/trendseries.h"
@@ -113,6 +114,8 @@ private:
     void handleDataValues(const QVector<OpcUaDataValue> &values, const QString &error);
     void handleNodeDetails(const OpcUaNodeDetails &details, const QString &error);
     void applyValue(const OpcUaDataValue &value);
+    void setTimestampMode(AppSettings::TimestampMode mode);
+    void updateTimestampLabels();
     void appendStep(qreal x, qreal y, const QString &status);
     void refeedChart();
     void applyChartOptions();
@@ -136,6 +139,9 @@ private:
     std::unique_ptr<IChartView> _chart;
     ThemedPushButton *_settingsButton = nullptr;
     TrendSeries _series;
+    AppSettings::TimestampMode _timestampMode = AppSettings::TimestampMode::LocalTime;
+    QDateTime _sourceTimestamp;
+    QDateTime _serverTimestamp;
     QTimer *_liveTimer = nullptr;
     QString _nodeId;
     QString _displayName;

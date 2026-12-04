@@ -19,6 +19,7 @@
 
 #include "appcolors.h"
 #include "appicons.h"
+#include "application.h"
 #include "charttypes.h"
 #include "chartviewfactory.h"
 #include "formatters/attributeformatter.h"
@@ -68,6 +69,9 @@ NodeMonitorDialog::NodeMonitorDialog(OpcUaBackend *service, QWidget *parent)
     , _chart(ChartViewFactory::createChartView(this))
 {
     ui->setupUi(this);
+    setTimestampMode(AppSettings().timestampMode());
+    if (auto *app = qobject_cast<Application *>(qApp))
+        connect(app, &Application::timestampModeChanged, this, &NodeMonitorDialog::setTimestampMode);
     setWindowFlag(Qt::WindowStaysOnTopHint, true);
 
     _series.setMaxPoints(kMaxSamples);
@@ -166,8 +170,9 @@ void NodeMonitorDialog::setTarget(const OpcUaNodeInfo &node)
     ui->valueLabel->setText(QStringLiteral("—"));
     ui->typeLabel->clear();
     clearQualityBadge();
-    ui->sourceTimeLabel->clear();
-    ui->serverTimeLabel->clear();
+    _sourceTimestamp = {};
+    _serverTimestamp = {};
+    updateTimestampLabels();
 
     _service->readNode(_nodeId);
     subscribeCurrent();
@@ -371,10 +376,14 @@ void NodeMonitorDialog::handleNodeDetails(const OpcUaNodeDetails &details, const
 void NodeMonitorDialog::applyValue(const OpcUaDataValue &value)
 {
     const int before = _series.points().size();
-    const bool appended = _series.appendLive(value) && _series.points().size() != before;
+    const bool appended = _series.appendLive(value);
     if (appended) {
-        const QPointF &point = _series.points().constLast();
-        appendStep(point.x(), point.y(), value.status);
+        if (_series.points().size() == before) {
+            refeedChart();
+        } else {
+            const QPointF &point = _series.points().constLast();
+            appendStep(point.x(), point.y(), value.status);
+        }
     }
 
     if (_livePaused)
@@ -383,8 +392,9 @@ void NodeMonitorDialog::applyValue(const OpcUaDataValue &value)
     ui->valueLabel->setText(OpcUaFormat::displayValue(value.value));
     updateQualityBadge(value.status);
 
-    ui->sourceTimeLabel->setText(OpcUaFormat::isoTimestampWithZone(value.sourceTimestamp));
-    ui->serverTimeLabel->setText(OpcUaFormat::isoTimestampWithZone(value.serverTimestamp));
+    _sourceTimestamp = value.sourceTimestamp;
+    _serverTimestamp = value.serverTimestamp;
+    updateTimestampLabels();
 
     if (_typeText.isEmpty() && !value.dataTypeId.isEmpty()) {
         _typeText = OpcUaFormat::dataTypeDisplay(value.dataTypeId);
@@ -396,6 +406,27 @@ void NodeMonitorDialog::applyValue(const OpcUaDataValue &value)
         if (_autoScaleY)
             _chart->autoScaleY();
     }
+}
+
+///
+/// \brief Applies the shared display mode to the chart and the visible sample.
+///
+void NodeMonitorDialog::setTimestampMode(AppSettings::TimestampMode mode)
+{
+    _timestampMode = mode;
+    _chart->setUtcDisplay(mode == AppSettings::TimestampMode::Utc);
+    updateTimestampLabels();
+}
+
+///
+/// \brief Reformats the currently visible timestamps, including while paused.
+///
+void NodeMonitorDialog::updateTimestampLabels()
+{
+    const auto mode = _timestampMode == AppSettings::TimestampMode::Utc
+        ? OpcUaFormat::TimestampMode::Utc : OpcUaFormat::TimestampMode::LocalTime;
+    ui->sourceTimeLabel->setText(OpcUaFormat::isoTimestampWithZone(_sourceTimestamp, mode));
+    ui->serverTimeLabel->setText(OpcUaFormat::isoTimestampWithZone(_serverTimestamp, mode));
 }
 
 ///
@@ -560,11 +591,13 @@ void NodeMonitorDialog::clearQualityBadge()
 }
 
 ///
-/// \brief Applies the rolling one-minute window ending at the current time.
+/// \brief Keeps samples ahead of the client clock in the rolling window.
 ///
 void NodeMonitorDialog::applyWindow()
 {
-    const qint64 end = QDateTime::currentMSecsSinceEpoch();
+    const qint64 end = _series.liveWindowEnd(QDateTime::currentMSecsSinceEpoch());
+    if (_hasChartPoint)
+        _chart->extendSeriesTo(_nodeId, static_cast<qreal>(end));
     _chart->setTimeWindow(static_cast<qreal>(end - _windowMs), static_cast<qreal>(end));
 }
 
@@ -609,8 +642,9 @@ void NodeMonitorDialog::showPlaceholder()
     ui->valueLabel->setText(QStringLiteral("—"));
     ui->typeLabel->clear();
     clearQualityBadge();
-    ui->sourceTimeLabel->clear();
-    ui->serverTimeLabel->clear();
+    _sourceTimestamp = {};
+    _serverTimestamp = {};
+    updateTimestampLabels();
 }
 
 ///

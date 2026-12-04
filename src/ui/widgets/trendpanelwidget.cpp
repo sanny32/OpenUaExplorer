@@ -54,6 +54,7 @@ double fastestInterval(const QHash<TrendGraphWidget *, double> &subscribers)
 TrendPanelWidget::TrendPanelWidget(QWidget *parent)
     : QWidget(parent)
     , ui(new Ui::TrendPanelWidget)
+    , _timestampMode(AppSettings().timestampMode())
 {
     ui->setupUi(this);
 

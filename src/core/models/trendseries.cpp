@@ -151,6 +151,19 @@ const QVector<QPointF> &TrendSeries::points() const
 }
 
 ///
+/// \brief Advances the live window on the sample timeline when it leads the client clock.
+/// \param endMsEpoch Proposed right edge in milliseconds since the epoch.
+///
+qint64 TrendSeries::liveWindowEnd(qint64 endMsEpoch) const
+{
+    if (_liveElapsed.isValid())
+        endMsEpoch = qMax(endMsEpoch, _liveAnchorMs + _liveElapsed.elapsed());
+    for (const QPointF &point : _points)
+        endMsEpoch = qMax(endMsEpoch, qint64(point.x()));
+    return endMsEpoch;
+}
+
+///
 /// \brief Returns the OPC UA status text aligned with points().
 /// \return Status strings in point order.
 ///
@@ -235,11 +248,14 @@ bool TrendSeries::appendLive(const OpcUaDataValue &value)
     const QDateTime timestamp = value.sourceTimestamp.isValid()
         ? value.sourceTimestamp
         : value.serverTimestamp;
-    const qreal x = timestamp.isValid()
-        ? static_cast<qreal>(timestamp.toMSecsSinceEpoch())
-        : static_cast<qreal>(QDateTime::currentMSecsSinceEpoch());
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 x = timestamp.isValid() ? timestamp.toMSecsSinceEpoch() : now;
+    if (x > now && (!_liveElapsed.isValid() || x > _liveAnchorMs + _liveElapsed.elapsed())) {
+        _liveAnchorMs = x;
+        _liveElapsed.start();
+    }
 
-    _points.append(QPointF(x, number));
+    _points.append(QPointF(static_cast<qreal>(x), number));
     _statuses.append(value.status);
     trim();
     return true;
@@ -251,8 +267,7 @@ bool TrendSeries::appendLive(const OpcUaDataValue &value)
 ///
 void TrendSeries::setHistory(const QVector<OpcUaHistoryValue> &values)
 {
-    _points.clear();
-    _statuses.clear();
+    clear();
     _points.reserve(values.size());
     _statuses.reserve(values.size());
     for (const OpcUaHistoryValue &sample : values) {
@@ -315,6 +330,7 @@ void TrendSeries::clear()
 {
     _points.clear();
     _statuses.clear();
+    _liveElapsed.invalidate();
 }
 
 ///
