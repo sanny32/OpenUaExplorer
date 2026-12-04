@@ -8,8 +8,10 @@
 
 #include <QColor>
 #include <QCryptographicHash>
+#include <QDialog>
 #include <QDir>
 #include <QLabel>
+#include <QScreen>
 #include <QSslCertificate>
 
 #include "appcolors.h"
@@ -316,6 +318,19 @@ int CertificateDetailsWidget::contentHeightForWidth(int width) const
     const int contentHeight = qMax(ui->contentsLayout->minimumSize().height(),
                                   ui->contentsLayout->totalHeightForWidth(viewportWidth));
     return contentHeight + height() - viewport->height();
+}
+
+///
+/// \brief Fits the dialog height to the certificate fields within the available screen space.
+/// \param dialog Dialog containing this widget.
+///
+void CertificateDetailsWidget::fitDialogHeight(QDialog &dialog) const
+{
+    dialog.layout()->activate();
+    const int desiredHeight = dialog.height() - height() + contentHeightForWidth(width());
+    const int frameHeight = dialog.frameGeometry().height() - dialog.height();
+    const int availableHeight = dialog.screen()->availableGeometry().height() - frameHeight;
+    dialog.resize(dialog.width(), qMin(qMax(dialog.height(), desiredHeight), availableHeight));
 }
 
 ///

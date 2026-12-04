@@ -52,7 +52,5 @@ private slots:
     void exportCertificate();
 
 private:
-    void adjustHeightToContents();
-
     Ui::CertificateDetailsDialog *ui;
 };

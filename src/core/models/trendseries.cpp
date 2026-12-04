@@ -184,6 +184,12 @@ bool TrendSeries::toNumeric(const QVariant &value, double *out)
     case QMetaType::Bool:
         *out = value.toBool() ? 1.0 : 0.0;
         return true;
+    case QMetaType::SChar:
+        *out = value.value<qint8>();
+        return true;
+    case QMetaType::UChar:
+        *out = value.value<quint8>();
+        return true;
     case QMetaType::Short:
     case QMetaType::UShort:
     case QMetaType::Int:

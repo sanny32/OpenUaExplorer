@@ -102,6 +102,10 @@ void TestTrendSeries::coercesNumericTypes()
     QCOMPARE(out, 3.5);
     QVERIFY(TrendSeries::toNumeric(QVariant(true), &out));
     QCOMPARE(out, 1.0);
+    QVERIFY(TrendSeries::toNumeric(QVariant::fromValue(qint8(-128)), &out));
+    QCOMPARE(out, -128.0);
+    QVERIFY(TrendSeries::toNumeric(QVariant::fromValue(quint8(255)), &out));
+    QCOMPARE(out, 255.0);
 }
 
 ///
