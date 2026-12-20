@@ -181,6 +181,11 @@ public:
 
 signals:
     ///
+    /// \brief Requests a server snapshot rooted at the selected instance.
+    ///
+    void exportNodeSetRequested(const OpcUaNodeInfo &node);
+
+    ///
     /// \brief Emitted when the user starts a server-side search of the address space.
     /// \param startNodeId Node whose subtree is searched.
     /// \param pattern Case-insensitive substring matched against display names.

@@ -17,6 +17,7 @@ set(UI_FILES
     dialogs/findserversdialog.ui
     dialogs/imageviewdialog.ui
     dialogs/namespaceinspectordialog.ui
+    dialogs/nodesetexportdialog.ui
     dialogs/nodemonitordialog.ui
     dialogs/settingsdialog.ui
     dialogs/subscriptionsdialog.ui
@@ -132,7 +133,9 @@ add_library(ouaexp_ui STATIC
     dialogs/messageboxdialog.cpp
     dialogs/messageboxdialog.h
     dialogs/namespaceinspectordialog.cpp
+    dialogs/nodesetexportdialog.cpp
     dialogs/namespaceinspectordialog.h
+    dialogs/nodesetexportdialog.h
     dialogs/nodemonitordialog.cpp
     dialogs/nodemonitordialog.h
     dialogs/newsubscriptiondialog.cpp

@@ -9,20 +9,25 @@
 #include <QAbstractItemModel>
 #include <QBuffer>
 #include <QColor>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QIcon>
 #include <QImage>
 #include <QLineEdit>
+#include <QProgressBar>
 #include <QSignalSpy>
 #include <QTableView>
 #include <QTest>
 #include <QTranslator>
 #include <QTreeView>
 
+#include "dialogs/nodesetexportdialog.h"
 #include "opcua/standardnodeid.h"
 #include "widgets/addressspacewidget.h"
 #include "widgets/spinneraction.h"
+#include "widgets/elidedlabel.h"
 
 ///
 /// \brief UI tests for AddressSpaceWidget.
@@ -32,6 +37,8 @@ class TestAddressSpaceWidget : public QObject
     Q_OBJECT
 
 private slots:
+    void exportScopeAndDefaults();
+    void exportNodeSharesCounterRow();
     void selectionRefreshesReferences();
     void searchRequestsSubtreeCrawl();
     void searchSpinnerReplacesClearButton();
@@ -797,6 +804,68 @@ void TestAddressSpaceWidget::selectedServerIconsStayLegible()
     QCOMPARE(speedImage.pixelColor(2, 2).alpha(), 0);
     QCOMPARE(selectedCenter(1).pixelColor(16, 16), QColor(0x22, 0xc5, 0x5e));
     QCOMPARE(selectedCenter(2).pixelColor(16, 16), QColor(0x01, 0x01, 0x01));
+}
+
+///
+/// \brief Standard folders offer the application tree and live values require explicit selection.
+///
+void TestAddressSpaceWidget::exportScopeAndDefaults()
+{
+    NodeSetExportDialog standard(nullptr, "ns=0;i=85", {}, nullptr);
+    auto *scope = standard.findChild<QComboBox *>("scope");
+    QVERIFY(scope);
+    QVERIFY(!scope->isEnabled());
+    QCOMPARE(scope->currentIndex(), 1);
+    NodeSetExportDialog branch(nullptr, "ns=2;s=Pump", {}, nullptr);
+    scope = branch.findChild<QComboBox *>("scope");
+    auto *values = branch.findChild<QCheckBox *>("values");
+    auto *server = branch.findChild<QCheckBox *>("skipServer");
+    auto *progress = branch.findChild<QProgressBar *>("progress");
+    QVERIFY(progress);
+    QVERIFY(!progress->isTextVisible());
+    QVERIFY(scope && values && server);
+    QVERIFY(scope->isEnabled());
+    QCOMPARE(scope->currentIndex(), 0);
+    QVERIFY(!values->isChecked());
+    QVERIFY(!server->isEnabled());
+    scope->setCurrentIndex(1);
+    QVERIFY(server->isEnabled());
+    QVERIFY(server->isChecked());
+}
+
+///
+/// \brief Long paths must leave the count readable on the same row without expanding the dialog.
+///
+void TestAddressSpaceWidget::exportNodeSharesCounterRow()
+{
+    NodeSetExportDialog dialog(nullptr, "ns=2;i=101", {}, nullptr);
+    auto *counter = dialog.findChild<QLabel *>("status");
+    auto *node = dialog.findChild<ElidedLabel *>("currentNode");
+    QVERIFY(counter && node);
+    QVERIFY(node->isHidden());
+    dialog.show();
+    const int width = dialog.width();
+    const QString path = "Objects/Pump/" + QString(300, 'X');
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 80, 883, path));
+    QTRY_VERIFY(node->isElided());
+    QCOMPARE(dialog.width(), width);
+    QCOMPARE(node->text(), path);
+    QCOMPARE(node->foregroundRole(), QPalette::PlaceholderText);
+    QCOMPARE(node->toolTip(), node->text());
+    QVERIFY(node->x() > counter->geometry().right());
+    QCOMPARE(node->geometry().center().y(), counter->geometry().center().y());
+    QVERIFY(counter->text().contains("80"));
+    QVERIFY(counter->text().contains("883"));
+    const QPoint position = node->pos();
+    const QString next = "Speed";
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 100, 883, next));
+    QCOMPARE(node->text(), next);
+    QTRY_VERIFY(!node->isElided());
+    QCOMPARE(node->pos(), position);
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 12345, 123456, next));
+    QCoreApplication::processEvents();
+    QCOMPARE(node->pos(), position);
+    QVERIFY(counter->width() >= counter->sizeHint().width());
 }
 
 QTEST_MAIN(TestAddressSpaceWidget)

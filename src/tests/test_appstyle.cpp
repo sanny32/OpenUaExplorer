@@ -28,6 +28,7 @@
 #include "style/macappstyle.h"
 #include "style/macthemefactory.h"
 #include "style/qlementineappstyle.h"
+#include "widgets/elidedlabel.h"
 #include "widgets/themedtoolbutton.h"
 #include "widgets/treeview.h"
 
@@ -39,6 +40,7 @@ class TestAppStyle : public QObject
     Q_OBJECT
 
 private slots:
+    void mutedLabelSurvivesPolish();
     void centeredCellsKeepTheModelForeground();
     void autoRaiseToolButtonsHaveNoMacBezel();
     void macWindowBackgroundMatchesOpenUaSim();
@@ -433,6 +435,28 @@ void TestAppStyle::autoRaiseToolButtonsHaveNoMacBezel()
 }
 
 #endif // HAVE_QLEMENTINE_APP_STYLE
+
+///
+/// \brief The application style must preserve secondary text when a hidden label is first shown.
+///
+void TestAppStyle::mutedLabelSurvivesPolish()
+{
+#if defined(HAVE_QLEMENTINE_APP_STYLE)
+    MacAppStyle style;
+    ElidedLabel label;
+    label.setStyle(&style);
+    label.setPalette(MacThemeFactory::makeDarkTheme().palette);
+    label.setForegroundRole(QPalette::PlaceholderText);
+    label.setText(QStringLiteral("Objects/Data/Conditions/CycleComplete"));
+    label.show();
+    const QImage muted = label.grab().toImage();
+    QCOMPARE(label.foregroundRole(), QPalette::PlaceholderText);
+    label.setForegroundRole(QPalette::WindowText);
+    QVERIFY(label.grab().toImage() != muted);
+#else
+    QSKIP("Built without the Qlementine application style.");
+#endif
+}
 
 ///
 /// \brief Keeps the macOS light window background consistent with OpenUaSim.

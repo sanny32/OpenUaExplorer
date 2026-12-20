@@ -16,6 +16,7 @@
 #include "appsettings.h"
 #include "dataaccessmodule.h"
 #include "featurehost.h"
+#include "dialogs/nodesetexportdialog.h"
 #include "session/sessiondata.h"
 #include "opcua/standardnodeid.h"
 #include "servicemodulemanager.h"
@@ -74,6 +75,12 @@ void AddressSpaceFeature::wireModules(FeatureHost &host)
     auto *referenceModule = host.dataModules()->module<ReferenceModule>();
     auto *dataAccessModule = host.dataModules()->module<DataAccessModule>();
 
+    if (auto *backend = host.backend()) {
+        QObject::connect(_widget, &AddressSpaceWidget::exportNodeSetRequested, _widget,
+                         [backend, widget = _widget](const OpcUaNodeInfo &node) {
+            NodeSetExportDialog(backend, node.nodeId, node.displayPath, widget).exec();
+        });
+    }
     QObject::connect(_widget, &AddressSpaceWidget::browseRequested,
                      _addressSpaceModule, &AddressSpaceModule::browse);
     QObject::connect(_widget, &AddressSpaceWidget::refreshRequested,

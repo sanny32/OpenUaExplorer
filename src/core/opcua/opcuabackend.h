@@ -10,6 +10,7 @@
 #include "opcuatypes.h"
 
 class CertificateTrustDecider;
+class NodeSetCrawler;
 
 ///
 /// \brief Abstract transport interface for asynchronous OPC UA operations.
@@ -19,6 +20,11 @@ class OpcUaBackend : public QObject
     Q_OBJECT
 
 public:
+    ///
+    /// \brief Creates a single-use export job tied to the current session.
+    ///
+    virtual NodeSetCrawler *createNodeSetCrawler(QObject *) { return nullptr; }
+
     ///
     /// \brief Constructs the backend base.
     /// \param parent Owning QObject.
