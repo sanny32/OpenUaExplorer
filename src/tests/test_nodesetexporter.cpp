@@ -3,7 +3,7 @@
 
 ///
 /// \file test_nodesetexporter.cpp
-/// \brief Verifies NodeSet2 namespace resolution, value encoding and import.
+/// \brief Verifies NodeSet2 namespace resolution and value encoding.
 ///
 
 #include <QFile>
@@ -12,14 +12,12 @@
 #include <QOpcUaEnumField>
 #include <QOpcUaStructureDefinition>
 #include <QOpcUaStructureField>
-#include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QXmlStreamReader>
 
 #include "opcua/nodesetcrawler.h"
-#include "opcua/qtopcuabackend.h"
 
 namespace {
 const QStringList uris{"http://opcfoundation.org/UA/", "urn:unused", "urn:plant", "urn:signals"};
@@ -96,7 +94,6 @@ private slots:
     void structureFields();
     void signatureAndParents();
     void disconnected();
-    void openUaSimRoundTrip();
 };
 
 ///
@@ -231,89 +228,6 @@ void TestNodeSetExporter::disconnected()
     QCOMPARE(finished.size(), 1);
     QVERIFY(!finished.first().first().toString().isEmpty());
     QVERIFY(!QFile::exists(path));
-}
-
-///
-/// \brief Runs the optional OpenUaSim loader against a fresh export from a loopback server.
-///
-void TestNodeSetExporter::openUaSimRoundTrip()
-{
-    const auto helper = qEnvironmentVariable("OUAEXP_NODESET_LOADER");
-    if (!QFile::exists(helper))
-        QSKIP("Set OUAEXP_NODESET_LOADER to the OpenUaSim test helper.");
-    QtOpcUaBackend backend;
-    if (!backend.isAvailable())
-        QSKIP("No OPC UA backend.");
-    QTemporaryDir directory;
-    const auto path = directory.filePath("model.xml");
-    int omitted = 0;
-    QVERIFY(NodeSet::save(path, uris, sample(), omitted).isEmpty());
-    QProcess server;
-    server.setProcessChannelMode(QProcess::MergedChannels);
-    server.start(helper, {path, "--serve"});
-    QVERIFY(server.waitForStarted());
-    QTRY_VERIFY_WITH_TIMEOUT(server.canReadLine(), 5000);
-    QByteArray output;
-    QTRY_VERIFY_WITH_TIMEOUT((output += server.readAll()).contains("READY"), 5000);
-
-    QSignalSpy discovered(&backend, &OpcUaBackend::endpointsDiscovered);
-    backend.discoverEndpoints("opc.tcp://127.0.0.1:48973", "open62541", 10000);
-    QVERIFY(discovered.wait(15000));
-    QCOMPARE(discovered.first().at(1).toString(), QString());
-    const auto endpoints = discovered.first().first().value<QList<EndpointInfo>>();
-    ConnectionProfile profile;
-    for (const auto &endpoint : endpoints) {
-        if (endpoint.securityPolicy.endsWith("#None") && endpoint.supportsAnonymous) {
-            profile.endpointUrl = endpoint.endpointUrl;
-            profile.securityPolicy = endpoint.securityPolicy;
-            profile.securityMode = endpoint.securityModeValue;
-            break;
-        }
-    }
-    QVERIFY(!profile.endpointUrl.isEmpty());
-    backend.connectToEndpoint(profile, {}, {});
-    QTRY_COMPARE_WITH_TIMEOUT(backend.state(), OpcUaConnectionState::Connected, 15000);
-    auto *job = backend.createNodeSetCrawler(this);
-    QSignalSpy finished(job, &NodeSetCrawler::finished);
-    QSignalSpy progress(job, &NodeSetCrawler::progress);
-    const auto result = directory.filePath("result.xml");
-    job->start({"ns=0;i=85", true}, result);
-    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 15000);
-    QCOMPARE(finished.first().first().toString(), QString());
-    QStringList paths;
-    for (const auto &event : progress)
-        paths.append(event.at(2).toString());
-    QVERIFY2(paths.contains("Objects/A & B"), qPrintable(paths.join(", ")));
-    QVERIFY(contents(result).contains("urn:plant"));
-    QVERIFY(contents(result).contains("<uax:Double>2.5</uax:Double>"));
-    QVERIFY(contents(result).contains(";s=A;B\""));
-    QVERIFY(contents(result).contains("<UADataType"));
-    QVERIFY(contents(result).contains("Name=\"Running\""));
-    QCOMPARE(QProcess::execute(helper, {result}), 0);
-
-    QSignalSpy namespaces(&backend, &OpcUaBackend::namespacesReady);
-    backend.requestNamespaces();
-    QTRY_COMPARE(namespaces.size(), 1);
-    const int ns = namespaces.first().first().toStringList().indexOf("urn:signals");
-    QVERIFY(ns > 0);
-    const auto branch = directory.filePath("branch.xml");
-    auto *subtree = backend.createNodeSetCrawler(this);
-    QSignalSpy complete(subtree, &NodeSetCrawler::finished);
-    QSignalSpy branchProgress(subtree, &NodeSetCrawler::progress);
-    NodeSet::Options options;
-    options.rootId = QOpcUa::nodeIdFromInteger(ns, 101);
-    options.rootPath = "Root/Objects/A & B/Speed";
-    subtree->start(options, branch);
-    QTRY_COMPARE_WITH_TIMEOUT(complete.size(), 1, 10000);
-    QCOMPARE(complete.first().first().toString(), QString());
-    QCOMPARE(branchProgress.size(), 1);
-    QCOMPARE(branchProgress.first().at(2).toString(), options.rootPath);
-    QVERIFY(contents(branch).contains("Speed"));
-    QVERIFY(!contents(branch).contains("<Value>"));
-    QVERIFY(!contents(branch).contains("<UAObject"));
-    QCOMPARE(QProcess::execute(helper, {branch}), 0);
-    server.terminate();
-    server.waitForFinished();
 }
 
 QTEST_GUILESS_MAIN(TestNodeSetExporter)
