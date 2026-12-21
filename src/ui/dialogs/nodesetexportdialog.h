@@ -34,6 +34,7 @@ public:
 private:
     void start();
     Q_SLOT void updateProgress(int processed, int total, const QString &path);
+    void updateReconnectState(bool waiting);
     void advanceBar(int processed, int total);
     void finish(const QString &error, int omitted, int simplified);
     void showResult(int omitted, int simplified);

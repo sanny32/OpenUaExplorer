@@ -4251,6 +4251,10 @@ Do you want to save them?</source>
         <translation>Обработано узлов %1 из %2</translation>
     </message>
     <message>
+        <source>Connection lost. Waiting for reconnection…</source>
+        <translation>Соединение потеряно. Ожидание переподключения…</translation>
+    </message>
+    <message>
         <source>Saved with %1 omitted values and %2 substitutions of custom types or references.</source>
         <translation>Файл сохранён. Пропущено значений — %1. Заменено пользовательских типов или ссылок — %2.</translation>
     </message>

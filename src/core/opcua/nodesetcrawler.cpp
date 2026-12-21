@@ -8,6 +8,8 @@
 
 #include "nodesetcrawler.h"
 
+#include <iterator>
+
 #include <QOpcUaArgument>
 #include <QOpcUaClient>
 #include <QOpcUaStructureDefinition>
@@ -33,20 +35,64 @@ bool signature(const NodeSet::Node &node)
     return node.name.namespaceIndex() == 0
         && (node.name.name() == "InputArguments" || node.name.name() == "OutputArguments");
 }
+
+///
+/// \brief Classifies server statuses that can clear on a subsequent request over a live session.
+///
+bool transientStatus(QOpcUa::UaStatusCode status)
+{
+    using Code = QOpcUa::UaStatusCode;
+    switch (status) {
+    case Code::BadTooManyOperations:
+    case Code::BadTimeout:
+    case Code::BadRequestTimeout:
+    case Code::BadResourceUnavailable:
+    case Code::BadWouldBlock:
+    case Code::BadSecureChannelClosed:
+    case Code::BadConnectionClosed:
+    case Code::BadCommunicationError:
+    case Code::BadNotConnected:
+    case Code::BadServerNotConnected:
+        return true;
+    default:
+        return false;
+    }
 }
 
 ///
-/// \brief Binds a single export to the original client session.
+/// \brief Formats a node read failure with its OPC UA status code when available.
 ///
-NodeSetCrawler::NodeSetCrawler(QOpcUaClient *client, int timeoutMs, QObject *parent)
+QString readError(const QString &id, QOpcUa::UaStatusCode status)
+{
+    const QString message = NodeSetCrawler::tr("Cannot read node %1.").arg(id);
+    return QOpcUa::isSuccessStatus(status) ? message : message + " " + QOpcUa::statusToString(status);
+}
+}
+
+///
+/// \brief Binds an export job to a client and waits for reconnection after drops.
+/// \param client OPC UA client providing the session.
+/// \param timeoutMs Per-request timeout in milliseconds.
+/// \param parent Owning QObject.
+/// \param reconnectWaitMs Maximum time in milliseconds to wait for reconnection after disconnect.
+///
+NodeSetCrawler::NodeSetCrawler(QOpcUaClient *client, int timeoutMs, QObject *parent,
+                               int reconnectWaitMs)
     : QObject(parent), _client(client)
 {
     _timer.setInterval(qMax(1000, timeoutMs));
     _timer.setSingleShot(true);
-    connect(&_timer, &QTimer::timeout, this, [this] { fail(tr("The server request timed out.")); });
+    _retryTimer.setSingleShot(true);
+    _reconnectTimer.setInterval(qMax(1000, reconnectWaitMs));
+    _reconnectTimer.setSingleShot(true);
+    connect(&_timer, &QTimer::timeout, this, &NodeSetCrawler::onTimeout);
+    connect(&_reconnectTimer, &QTimer::timeout, this, &NodeSetCrawler::onReconnectTimeout);
     if (client) {
-        connect(client, &QOpcUaClient::disconnected, this, [this] { fail(tr("Disconnected.")); });
-        connect(client, &QObject::destroyed, this, [this] { fail(tr("Disconnected.")); });
+        connect(client, &QOpcUaClient::disconnected, this, &NodeSetCrawler::onClientDisconnected);
+        connect(client, &QOpcUaClient::connected, this, &NodeSetCrawler::resumeAfterReconnect);
+        connect(client, &QOpcUaClient::namespaceArrayUpdated,
+                this, &NodeSetCrawler::onNamespacesReady);
+        connect(client, &QObject::destroyed, this, &NodeSetCrawler::onClientDestroyed);
     }
 }
 
@@ -61,21 +107,72 @@ void NodeSetCrawler::start(const NodeSet::Options &options, const QString &path)
         return fail(tr("Disconnected."));
     _options = options;
     _path = path;
+    _step = Step::Namespaces;
     const QString root = standard(options.rootId) ? "ns=0;i=85" : options.rootId;
     enqueue(root, Kind::Undefined);
     if (standard(root))
         _nodes.first().displayName = QStringLiteral("Objects");
     if (!standard(root))
         _nodes.first().parents.append(NodeSet::Reference{"i=35", "i=85"});
-    connect(_client, &QOpcUaClient::namespaceArrayUpdated, this, [this](const QStringList &uris) {
-        if (_position < 0 && !_done) {
-            _uris = uris;
-            next();
-        }
-    });
+    requestNamespaces();
+}
+
+///
+/// \brief Fails the active request when the server does not respond in time.
+///
+void NodeSetCrawler::onTimeout()
+{
+    fail(tr("The server request timed out."));
+}
+
+///
+/// \brief Aborts the export when the connection does not return within the grace window.
+///
+void NodeSetCrawler::onReconnectTimeout()
+{
+    fail(tr("Disconnected."));
+}
+
+///
+/// \brief Suspends the crawl when the session drops so an automatic reconnect can resume it.
+///
+void NodeSetCrawler::onClientDisconnected()
+{
+    pauseForReconnect();
+}
+
+///
+/// \brief Aborts immediately when the owning client object is destroyed.
+///
+void NodeSetCrawler::onClientDestroyed()
+{
+    fail(tr("Disconnected."));
+}
+
+///
+/// \brief Advances from namespace discovery into the hierarchy walk.
+///
+void NodeSetCrawler::onNamespacesReady(const QStringList &uris)
+{
+    if (_step == Step::Namespaces && _position < 0 && !_done && !_waitingForReconnect) {
+        _uris = uris;
+        next();
+    }
+}
+
+///
+/// \brief Requests the server namespace table for the current export.
+///
+void NodeSetCrawler::requestNamespaces()
+{
+    if (_done || !_client)
+        return;
     _timer.start();
-    if (!_client->updateNamespaceArray())
+    if (!_client->updateNamespaceArray()) {
+        if (_client->state() != QOpcUaClient::Connected)
+            return pauseForReconnect();
         fail(tr("Could not read the namespace table."));
+    }
 }
 
 ///
@@ -84,11 +181,52 @@ void NodeSetCrawler::start(const NodeSet::Options &options, const QString &path)
 void NodeSetCrawler::releaseNode()
 {
     _timer.stop();
+    _retryTimer.stop();
     if (_current) {
         _current->disconnect(this);
         _current->deleteLater();
         _current = nullptr;
     }
+}
+
+///
+/// \brief Holds the crawl state while waiting for the client to reconnect.
+///
+void NodeSetCrawler::pauseForReconnect()
+{
+    if (_done || _nodes.isEmpty())
+        return;
+    releaseNode();
+    if (_waitingForReconnect)
+        return;
+    _waitingForReconnect = true;
+    _reconnectTimer.start();
+    emit waitingForReconnect(true);
+}
+
+///
+/// \brief Reopens the interrupted node and repeats its pending request after reconnection.
+///
+void NodeSetCrawler::resumeAfterReconnect()
+{
+    if (_done || !_waitingForReconnect || !_client || _client->state() != QOpcUaClient::Connected)
+        return;
+    _reconnectTimer.stop();
+    _waitingForReconnect = false;
+    _retries = 0;
+    emit waitingForReconnect(false);
+    if (_step == Step::Namespaces) {
+        requestNamespaces();
+        return;
+    }
+    _lastProgress.invalidate();
+    reportProgress();
+    if (!openCurrent())
+        return;
+    if (_step == Step::Browse)
+        browse();
+    else
+        read();
 }
 
 ///
@@ -99,6 +237,8 @@ void NodeSetCrawler::fail(const QString &error)
     if (_done)
         return;
     _done = true;
+    _reconnectTimer.stop();
+    _waitingForReconnect = false;
     releaseNode();
     emit finished(error, 0, 0);
 }
@@ -184,6 +324,30 @@ void NodeSetCrawler::save()
 }
 
 ///
+/// \brief Binds a fresh QOpcUaNode handle for the active queue entry.
+/// \return False when the handle could not be created.
+///
+bool NodeSetCrawler::openCurrent()
+{
+    releaseNode();
+    const QString id = _nodes.at(_position).id;
+    _current = _client ? _client->node(id) : nullptr;
+    if (!_current) {
+        if (_client && _client->state() != QOpcUaClient::Connected) {
+            pauseForReconnect();
+            return false;
+        }
+        fail(tr("Cannot open node %1.").arg(id));
+        return false;
+    }
+    _current->setParent(this);
+    connect(_current, &QOpcUaNode::browseFinished, this, &NodeSetCrawler::browseReady);
+    if (!_counting)
+        connect(_current, &QOpcUaNode::attributeRead, this, &NodeSetCrawler::attributesReady);
+    return true;
+}
+
+///
 /// \brief Browses the hierarchy once, then reuses the same queue for attribute reads.
 ///
 void NodeSetCrawler::next()
@@ -202,17 +366,11 @@ void NodeSetCrawler::next()
             return save();
     }
     reportProgress();
-    const QString id = _nodes.at(_position).id;
-    _current = _client ? _client->node(id) : nullptr;
-    if (!_current)
-        return fail(tr("Cannot open node %1.").arg(id));
-    _current->setParent(this);
-    _browseRetries = 0;
-    connect(_current, &QOpcUaNode::browseFinished, this, &NodeSetCrawler::browseReady);
-    if (_counting)
-        return browse();
-    connect(_current, &QOpcUaNode::attributeRead, this, &NodeSetCrawler::attributesReady);
-    if (_position == 0)
+    _retries = 0;
+    _step = (_counting || _position == 0) ? Step::Browse : Step::Read;
+    if (!openCurrent())
+        return;
+    if (_step == Step::Browse)
         return browse();
     read();
 }
@@ -222,8 +380,9 @@ void NodeSetCrawler::next()
 ///
 void NodeSetCrawler::browse()
 {
-    if (_done || !_current)
+    if (_done || _waitingForReconnect || !_current)
         return;
+    _step = Step::Browse;
     _timer.start();
     bool sent;
     if (_counting) {
@@ -236,8 +395,28 @@ void NodeSetCrawler::browse()
     } else {
         sent = _current->browseChildren(QOpcUa::ReferenceTypeId::HasTypeDefinition);
     }
-    if (!sent)
+    if (!sent) {
+        if (_client && _client->state() != QOpcUaClient::Connected)
+            return pauseForReconnect();
         fail(tr("Cannot browse node %1.").arg(_nodes.at(_position).id));
+    }
+}
+
+///
+/// \brief Delays a repeat of the current request while the session stays connected.
+///
+bool NodeSetCrawler::scheduleRetry(QOpcUa::UaStatusCode status, void (NodeSetCrawler::*step)())
+{
+    static constexpr int delays[] = {250, 1000, 2000};
+    if (!transientStatus(status) || _retries >= static_cast<int>(std::size(delays))
+        || !_client || _client->state() != QOpcUaClient::Connected) {
+        return false;
+    }
+    _timer.stop();
+    _retryTimer.disconnect(this);
+    connect(&_retryTimer, &QTimer::timeout, this, step);
+    _retryTimer.start(delays[_retries++]);
+    return true;
 }
 
 ///
@@ -245,6 +424,9 @@ void NodeSetCrawler::browse()
 ///
 void NodeSetCrawler::read()
 {
+    if (_done || _waitingForReconnect || !_current)
+        return;
+    _step = Step::Read;
     const auto &node = _nodes.at(_position);
     auto attrs = Attr::NodeClass | Attr::BrowseName | Attr::DisplayName | Attr::Description;
     if (node.kind == Kind::Variable) {
@@ -255,8 +437,11 @@ void NodeSetCrawler::read()
         attrs |= Attr::DataTypeDefinition;
     }
     _timer.start();
-    if (!_current->readAttributes(attrs))
+    if (!_current->readAttributes(attrs)) {
+        if (_client && _client->state() != QOpcUaClient::Connected)
+            return pauseForReconnect();
         fail(tr("Cannot read node %1.").arg(node.id));
+    }
 }
 
 ///
@@ -292,19 +477,34 @@ void NodeSetCrawler::attributesReady()
     auto &node = _nodes[_position];
     const auto kind = static_cast<Kind>(_current->attribute(Attr::NodeClass).toInt());
     node.name = _current->attribute(Attr::BrowseName).value<QOpcUaQualifiedName>();
-    if (kind == Kind::Undefined || node.name.name().isEmpty())
-        return fail(tr("Cannot read node %1.").arg(node.id));
+    if (kind == Kind::Undefined || node.name.name().isEmpty()) {
+        if (_client && _client->state() != QOpcUaClient::Connected)
+            return pauseForReconnect();
+        auto status = _current->attributeError(Attr::NodeClass);
+        if (QOpcUa::isSuccessStatus(status))
+            status = _current->attributeError(Attr::BrowseName);
+        if (scheduleRetry(status, &NodeSetCrawler::read))
+            return;
+        return fail(readError(node.id, status));
+    }
     if (node.kind == Kind::Undefined && kind == Kind::Variable) {
         node.kind = kind;
+        _retries = 0;
         return read();
     }
     node.kind = kind;
     node.displayName = _current->attribute(Attr::DisplayName).value<QOpcUaLocalizedText>().text();
     node.description = _current->attribute(Attr::Description).value<QOpcUaLocalizedText>().text();
     if (kind == Kind::Variable) {
+        if (_current->attribute(Attr::DataType).toString().isEmpty()) {
+            if (_client && _client->state() != QOpcUaClient::Connected)
+                return pauseForReconnect();
+            const auto status = _current->attributeError(Attr::DataType);
+            if (scheduleRetry(status, &NodeSetCrawler::read))
+                return;
+            return fail(readError(node.id, status));
+        }
         readVariable(node);
-        if (node.dataType.isEmpty())
-            return fail(tr("Cannot read node %1.").arg(node.id));
     }
     if ((kind == Kind::Object || kind == Kind::Variable) && !standard(node.typeDefinition)) {
         ++_simplified;
@@ -312,6 +512,7 @@ void NodeSetCrawler::attributesReady()
     }
     if (kind == Kind::DataType) {
         node.definition = _current->attribute(Attr::DataTypeDefinition);
+        _retries = 0;
         return browse();
     }
     const QVariant arguments = signature(node) ? node.value : QVariant();
@@ -333,16 +534,10 @@ void NodeSetCrawler::browseReady(const QList<QOpcUaReferenceDescription> &refs, 
 {
     const auto node = _nodes.at(_position);
     if (!QOpcUa::isSuccessStatus(status)) {
-        using Code = QOpcUa::UaStatusCode;
-        const bool transient = status == Code::BadTooManyOperations || status == Code::BadTimeout
-            || status == Code::BadRequestTimeout || status == Code::BadResourceUnavailable
-            || status == Code::BadWouldBlock;
-        if (transient && _browseRetries < 2 && _client && _client->state() == QOpcUaClient::Connected) {
-            _timer.stop();
-            const int delay = _browseRetries++ == 0 ? 250 : 1000;
-            QTimer::singleShot(delay, this, &NodeSetCrawler::browse);
+        if (_client && _client->state() != QOpcUaClient::Connected)
+            return pauseForReconnect();
+        if (scheduleRetry(status, &NodeSetCrawler::browse))
             return;
-        }
         return fail(tr("Cannot browse node %1.").arg(node.id) + " " + QOpcUa::statusToString(status));
     }
     if (_counting) {
@@ -353,6 +548,7 @@ void NodeSetCrawler::browseReady(const QList<QOpcUaReferenceDescription> &refs, 
     } else if (node.kind != Kind::DataType) {
         if (!refs.isEmpty())
             _nodes.first().typeDefinition = refs.first().targetNodeId().nodeId();
+        _retries = 0;
         return read();
     } else {
         if (refs.isEmpty())

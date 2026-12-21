@@ -68,6 +68,8 @@ void NodeSetExportDialog::start()
     ui->buttons->button(DialogButtonBox::Save)->setEnabled(false);
     updateProgress(0, 0, {});
     connect(job, &NodeSetCrawler::progress, this, &NodeSetExportDialog::updateProgress);
+    connect(job, &NodeSetCrawler::waitingForReconnect,
+            this, &NodeSetExportDialog::updateReconnectState);
     connect(job, &NodeSetCrawler::finished, this, &NodeSetExportDialog::finish);
     const bool branch = ui->scope->currentIndex() == 0;
     NodeSet::Options options;
@@ -92,6 +94,17 @@ void NodeSetExportDialog::updateProgress(int processed, int total, const QString
     advanceBar(processed, total);
     ui->currentNode->setText(path);
     ui->currentNode->updateFullTextToolTip();
+}
+
+///
+/// \brief Displays a reconnect notice while the export waits for the session to return.
+///
+void NodeSetExportDialog::updateReconnectState(bool waiting)
+{
+    if (!waiting)
+        return;
+    ui->status->setForegroundRole(QPalette::WindowText);
+    ui->status->setText(tr("Connection lost. Waiting for reconnection…"));
 }
 
 ///

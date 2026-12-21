@@ -54,7 +54,8 @@ bool waitForState(const OpcUaBackend &service, OpcUaConnectionState target,
 ///
 /// \brief The answer variable and its Icon property must be counted before either is exported.
 ///
-void verifyExportProgress(QtOpcUaBackend &service, const QString &nodeId)
+void verifyExportProgress(QtOpcUaBackend &service, const ConnectionProfile &profile,
+                          const QString &nodeId)
 {
     QTemporaryDir directory;
     const auto path = directory.filePath("answer.xml");
@@ -116,6 +117,37 @@ void verifyExportProgress(QtOpcUaBackend &service, const QString &nodeId)
     QCOMPARE(service.state(), OpcUaConnectionState::Connected);
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), xml);
+    file.close();
+
+    // Dropping the session mid-crawl pauses the job until the client reconnects and then finishes.
+    const auto resumedPath = directory.filePath("resumed.xml");
+    QScopedPointer<NodeSetCrawler> resumed(service.createNodeSetCrawler(nullptr));
+    QSignalSpy waiting(resumed.data(), &NodeSetCrawler::waitingForReconnect);
+    QSignalSpy resumedFinished(resumed.data(), &NodeSetCrawler::finished);
+    options.rootId = nodeId;
+    bool dropped = false;
+    QObject::connect(resumed.data(), &NodeSetCrawler::progress, resumed.data(),
+                     [&service, &dropped](int, int, const QString &) {
+        if (!dropped) {
+            dropped = true;
+            service.disconnectFromEndpoint();
+        }
+    });
+    resumed->start(options, resumedPath);
+    QTRY_COMPARE_WITH_TIMEOUT(waiting.size(), 1, 15000);
+    QCOMPARE(waiting.first().first().toBool(), true);
+    QVERIFY(resumedFinished.isEmpty());
+    QVERIFY(waitForState(service, OpcUaConnectionState::Disconnected, 15000));
+    service.connectToEndpoint(profile, QString(), QString());
+    QVERIFY2(waitForState(service, OpcUaConnectionState::Connected, 15000),
+             qPrintable(service.lastError()));
+    QTRY_COMPARE_WITH_TIMEOUT(resumedFinished.size(), 1, 15000);
+    QCOMPARE(resumedFinished.first().first().toString(), QString());
+    QCOMPARE(waiting.size(), 2);
+    QCOMPARE(waiting.last().first().toBool(), false);
+    QFile resumedFile(resumedPath);
+    QVERIFY(resumedFile.open(QIODevice::ReadOnly));
+    QCOMPARE(resumedFile.readAll(), xml);
 }
 
 } // namespace
@@ -215,7 +247,7 @@ void TestOpcUaIntegration::discoverConnectBrowseReadWrite()
     QVERIFY2(waitForState(service, OpcUaConnectionState::Connected, 15000),
              qPrintable(service.lastError()));
 
-    verifyExportProgress(service, _nodeId);
+    verifyExportProgress(service, profile, _nodeId);
 
     // 3. Browse the Objects folder and find our variable.
     QSignalSpy browseSpy(&service, &OpcUaBackend::browseFinished);

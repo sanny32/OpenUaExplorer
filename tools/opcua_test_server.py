@@ -226,16 +226,14 @@ def main() -> int:
 
         view = server.aio_obj.iserver.view_service
         browse = view.browse
-        failures = 2
+        failures = [ua.StatusCodes.BadTooManyOperations, ua.StatusCodes.BadSecureChannelClosed]
 
         def overloaded_browse(params):
-            nonlocal failures
             for desc in params.NodesToBrowse:
                 if desc.NodeId == ua.NodeId("the.answer.busy", idx):
                     raise ServiceError(ua.StatusCodes.BadTooManyOperations)
                 if failures and desc.NodeId == ua.NodeId("the.answer.Icon", idx):
-                    failures -= 1
-                    raise ServiceError(ua.StatusCodes.BadTooManyOperations)
+                    raise ServiceError(failures.pop(0))
             return browse(params)
 
         view.browse = overloaded_browse
