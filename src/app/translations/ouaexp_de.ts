@@ -65,6 +65,10 @@
 <context>
     <name>AddressSpaceWidget</name>
     <message>
+        <source>Export to NodeSet2...</source>
+        <translation>Als NodeSet2 exportieren...</translation>
+    </message>
+    <message>
         <source>Search nodes...</source>
         <translation>Knoten suchen …</translation>
     </message>
@@ -4183,6 +4187,119 @@ Möchten Sie sie speichern?</translation>
     <message>
         <source>Auto</source>
         <translation>Automatisch</translation>
+    </message>
+</context>
+<context>
+    <name>NodeSetExportDialog</name>
+    <message>
+        <source>Export to NodeSet2</source>
+        <translation>Als NodeSet2 exportieren</translation>
+    </message>
+    <message>
+        <source>Export options</source>
+        <translation>Exportoptionen</translation>
+    </message>
+    <message>
+        <source>Selected branch</source>
+        <translation>Ausgewählter Zweig</translation>
+    </message>
+    <message>
+        <source>All application nodes under Objects</source>
+        <translation>Alle Anwendungsknoten unter Objects</translation>
+    </message>
+    <message>
+        <source>Include current variable values</source>
+        <translation>Aktuelle Variablenwerte einschließen</translation>
+    </message>
+    <message>
+        <source>Include custom data type definitions</source>
+        <translation>Benutzerdefinierte Datentypen einschließen</translation>
+    </message>
+    <message>
+        <source>Skip the Server branch</source>
+        <translation>Zweig Server überspringen</translation>
+    </message>
+    <message>
+        <source>Standard nodes are excluded from the file.</source>
+        <translation>Standardknoten sind nicht in der Datei enthalten.</translation>
+    </message>
+    <message>
+        <source>The destination server supplies them during import.</source>
+        <translation>Der Zielserver stellt sie beim Import bereit.</translation>
+    </message>
+    <message>
+        <source>OPC UA NodeSet2 (*.xml)</source>
+        <translation>OPC UA NodeSet2 (*.xml)</translation>
+    </message>
+    <message>
+        <source>Export is unavailable.</source>
+        <translation>Export nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Counting nodes… Found %1</source>
+        <translation>Knoten werden gezählt… %1 gefunden</translation>
+    </message>
+    <message>
+        <source>Processed %1 of %2 discovered nodes</source>
+        <translation>%1 von %2 gefundenen Knoten verarbeitet</translation>
+    </message>
+    <message>
+        <source>Saved with %1 omitted values and %2 substitutions of custom types or references.</source>
+        <translation>Gespeichert. %1 Werte ausgelassen, %2 benutzerdefinierte Typen oder Referenzen ersetzt.</translation>
+    </message>
+</context>
+<context>
+    <name>NodeSetCrawler</name>
+    <message>
+        <source>The server request timed out.</source>
+        <translation>Zeitüberschreitung der Serveranfrage.</translation>
+    </message>
+    <message>
+        <source>Disconnected.</source>
+        <translation>Verbindung getrennt.</translation>
+    </message>
+    <message>
+        <source>Could not read the namespace table.</source>
+        <translation>Namensraumtabelle konnte nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>Cannot open node %1.</source>
+        <translation>Knoten %1 kann nicht geöffnet werden.</translation>
+    </message>
+    <message>
+        <source>Cannot read node %1.</source>
+        <translation>Knoten %1 kann nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>Cannot browse node %1.</source>
+        <translation>Referenzen für %1 konnten nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>Missing base type for %1.</source>
+        <translation>Basistyp für %1 fehlt.</translation>
+    </message>
+</context>
+<context>
+    <name>NodeSetExporter</name>
+    <message>
+        <source>Missing base type for %1.</source>
+        <translation>Basistyp für %1 fehlt.</translation>
+    </message>
+    <message>
+        <source>No application nodes were found.</source>
+        <translation>Keine Anwendungsknoten gefunden.</translation>
+    </message>
+    <message>
+        <source>Invalid node identifier or XML content.</source>
+        <translation>Ungültige Knoten-ID oder ungültiger XML-Inhalt.</translation>
+    </message>
+    <message>
+        <source>Missing namespace URI for index %1.</source>
+        <translation>Namensraum-URI für Index %1 fehlt.</translation>
+    </message>
+    <message>
+        <source>Could not write XML.</source>
+        <translation>XML konnte nicht geschrieben werden.</translation>
     </message>
 </context>
 </TS>

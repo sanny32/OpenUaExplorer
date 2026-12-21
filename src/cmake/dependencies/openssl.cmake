@@ -2,13 +2,21 @@ if(NOT DEFINED OPENSSL_ROOT_DIR)
     if(DEFINED ENV{OPENSSL_ROOT_DIR})
         set(OPENSSL_ROOT_DIR "$ENV{OPENSSL_ROOT_DIR}"
             CACHE PATH "Root directory of the OpenSSL installation")
+    elseif(APPLE)
+        find_path(HOMEBREW_OPENSSL3_ROOT NAMES include/openssl/opensslv.h
+            PATHS /opt/homebrew/opt/openssl@3 /usr/local/opt/openssl@3
+            NO_DEFAULT_PATH NO_CACHE)
+        if(HOMEBREW_OPENSSL3_ROOT)
+            set(OPENSSL_ROOT_DIR "${HOMEBREW_OPENSSL3_ROOT}"
+                CACHE PATH "Root directory of the OpenSSL installation")
+        endif()
     elseif(WIN32)
         set(OPENSSL_ROOT_DIR "C:/Qt/Tools/OpenSSLv3/Win_x64"
             CACHE PATH "Root directory of the OpenSSL installation")
     endif()
 endif()
 
-find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto SSL)
+find_package(OpenSSL 3...<4 REQUIRED COMPONENTS Crypto SSL)
 
 # Derive the root from the found libraries so sub-builds (Qt OpcUa) locate the
 # same OpenSSL; on macOS Homebrew lives outside CMake's default search prefixes.

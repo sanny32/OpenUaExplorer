@@ -25,7 +25,7 @@
 #include <QtCharts/QAbstractAxis>
 #include <QtCharts/QChart>
 #include <QtCharts/QChartView>
-#include <QtCharts/QDateTimeAxis>
+#include <QtCharts/QCategoryAxis>
 #include <QtCharts/QLineSeries>
 #include <QtCharts/QValueAxis>
 
@@ -244,10 +244,10 @@ void dragChart(QChartView *view, const QPoint &pixels)
 /// \param view Chart view to inspect.
 /// \return Time axis, or nullptr when the chart has none.
 ///
-QDateTimeAxis *timeAxis(QChartView *view)
+QCategoryAxis *timeAxis(QChartView *view)
 {
     const QList<QAbstractAxis *> axes = view->chart()->axes(Qt::Horizontal);
-    return axes.isEmpty() ? nullptr : qobject_cast<QDateTimeAxis *>(axes.constFirst());
+    return axes.isEmpty() ? nullptr : qobject_cast<QCategoryAxis *>(axes.constFirst());
 }
 
 ///
@@ -257,8 +257,8 @@ QDateTimeAxis *timeAxis(QChartView *view)
 ///
 qint64 timeSpanMs(QChartView *view)
 {
-    QDateTimeAxis *axis = timeAxis(view);
-    return axis ? axis->min().msecsTo(axis->max()) : -1;
+    QCategoryAxis *axis = timeAxis(view);
+    return axis ? qint64(axis->max() - axis->min()) : -1;
 }
 
 ///
@@ -309,7 +309,9 @@ private slots:
     void switchingToHistoryModeReadsHistory();
     void refreshingHistoryReanchorsWindow();
     void consumeHistoryMatchesPendingNode();
+    void changingTimestampModePreservesHistory();
     void unchangedLiveValueExtendsToNow();
+    void liveWindowIncludesSamplesAheadOfClientClock();
     void wheelLeavesLiveChartUntouched();
     void fitIsHiddenWhileLive();
     void fitContextActionFollowsMode();
@@ -457,6 +459,39 @@ void TestTrendPanelWidget::unchangedLiveValueExtendsToNow()
 }
 
 ///
+/// \brief Checks that a sample ahead of the client clock stays in the rolling viewport.
+///
+void TestTrendPanelWidget::liveWindowIncludesSamplesAheadOfClientClock()
+{
+    TrendPanelWidget panel;
+    panel.setTimestampMode(AppSettings::TimestampMode::Utc);
+    OpcUaDataValue sample;
+    sample.nodeId = QString::fromLatin1(kNodeId);
+    sample.sourceTimestamp = QDateTime::currentDateTimeUtc().addSecs(3 * 3600);
+    sample.value = 42.0;
+    panel.addNode(sample.nodeId, QStringLiteral("Demo"));
+
+    auto *view = panel.findChild<QChartView *>();
+    QVERIFY(view);
+    auto *axis = timeAxis(view);
+    QVERIFY(axis);
+    panel.applyLiveValues({sample});
+
+    const qreal timestamp = sample.sourceTimestamp.toMSecsSinceEpoch();
+    QVERIFY(axis->max() >= timestamp);
+    QCOMPARE(timeSpanMs(view), qint64(60000));
+
+    const qreal firstEnd = axis->max();
+    QTRY_VERIFY(axis->max() > firstEnd);
+    auto *line = qobject_cast<QLineSeries *>(view->chart()->series().constFirst());
+    QVERIFY(line);
+    QCOMPARE(line->count(), 2);
+    QCOMPARE(line->at(0).x(), timestamp);
+    QVERIFY(line->at(1).x() > timestamp);
+    QCOMPARE(line->at(1).y(), 42.0);
+}
+
+///
 /// \brief A live chart owns its viewport: the wheel leaves both axes alone.
 ///
 void TestTrendPanelWidget::wheelLeavesLiveChartUntouched()
@@ -517,6 +552,42 @@ void TestTrendPanelWidget::fitContextActionFollowsMode()
     QVERIFY(oneMinute);
     oneMinute->click();
     QVERIFY(contextMenuTexts(graph).contains(fitText));
+}
+
+///
+/// \brief Checks that displaying UTC preserves the history range and sample coordinates.
+///
+void TestTrendPanelWidget::changingTimestampModePreservesHistory()
+{
+    TrendPanelWidget panel;
+    const QString nodeId = QString::fromLatin1(kNodeId);
+    panel.addNode(nodeId, QStringLiteral("Demo"));
+
+    auto *oneMinute = panel.findChild<QAbstractButton *>(QStringLiteral("oneMinuteButton"));
+    QVERIFY(oneMinute);
+    oneMinute->click();
+    QVERIFY(panel.consumeHistory(nodeId, {}, historySamples()));
+
+    auto *view = panel.findChild<QChartView *>();
+    QVERIFY(view);
+    auto *axis = timeAxis(view);
+    QVERIFY(axis);
+    const auto series = view->chart()->series();
+    QCOMPARE(series.size(), 1);
+    auto *line = qobject_cast<QLineSeries *>(series.constFirst());
+    QVERIFY(line);
+    const auto points = line->points();
+    QVERIFY(!points.isEmpty());
+    const qreal start = axis->min();
+    const qreal end = axis->max();
+    QSignalSpy historySpy(&panel, &TrendPanelWidget::historyReadRequested);
+
+    panel.setTimestampMode(AppSettings::TimestampMode::Utc);
+
+    QCOMPARE(axis->min(), start);
+    QCOMPARE(axis->max(), end);
+    QCOMPARE(line->points(), points);
+    QCOMPARE(historySpy.count(), 0);
 }
 
 ///
@@ -626,7 +697,7 @@ void TestTrendPanelWidget::draggingHistoryChartMovesWindow()
     auto *chartView = panel.findChild<QChartView *>();
     QVERIFY(chartView);
     QVERIFY(waitForPlotArea(chartView));
-    const QDateTime endBefore = timeAxis(chartView)->max();
+    const qreal endBefore = timeAxis(chartView)->max();
 
     QSignalSpy historySpy(&panel, &TrendPanelWidget::historyReadRequested);
     dragChart(chartView, QPoint(200, 0));
@@ -642,7 +713,7 @@ void TestTrendPanelWidget::draggingHistoryChartMovesWindow()
     const QDateTime start = historySpy.first().at(1).toDateTime();
     const QDateTime end = historySpy.first().at(2).toDateTime();
     QCOMPARE(start.msecsTo(end), qint64(60000));
-    QVERIFY(end < endBefore);
+    QVERIFY(end.toMSecsSinceEpoch() < endBefore);
 }
 
 ///
@@ -717,7 +788,7 @@ void TestTrendPanelWidget::draggingLiveChartKeepsWindow()
     auto *chartView = panel.findChild<QChartView *>();
     QVERIFY(chartView);
     QVERIFY(waitForPlotArea(chartView));
-    const QDateTime endBefore = timeAxis(chartView)->max();
+    const qreal endBefore = timeAxis(chartView)->max();
 
     dragChart(chartView, QPoint(200, 0));
 

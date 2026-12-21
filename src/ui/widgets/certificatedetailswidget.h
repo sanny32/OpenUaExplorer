@@ -12,6 +12,8 @@
 #include <QString>
 #include <QWidget>
 
+class QDialog;
+
 namespace Ui {
 class CertificateDetailsWidget;
 }
@@ -66,6 +68,12 @@ public:
     /// \return Content height without vertical scrolling.
     ///
     int contentHeightForWidth(int width) const;
+
+    ///
+    /// \brief Fits the dialog height to the certificate fields within the available screen space.
+    /// \param dialog Dialog containing this widget.
+    ///
+    void fitDialogHeight(QDialog &dialog) const;
 
 private:
     void updateValueTooltips();

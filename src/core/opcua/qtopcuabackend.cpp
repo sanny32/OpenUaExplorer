@@ -38,6 +38,7 @@
 #include "formatters/attributeformatter.h"
 #include "loggingcategories.h"
 #include "namespacecrawler.h"
+#include "nodesetcrawler.h"
 #include "nodesearchcrawler.h"
 #include "subtreevariablecrawler.h"
 #include "pkimanager.h"
@@ -1599,6 +1600,14 @@ void QtOpcUaBackend::subscribeEvents(const QString &nodeId, double publishingInt
 void QtOpcUaBackend::unsubscribeEvents(const QString &nodeId)
 {
     _d->monitoring.unsubscribeEvents(nodeId);
+}
+
+///
+/// \brief Creates a single-use export job tied to the current session.
+///
+NodeSetCrawler *QtOpcUaBackend::createNodeSetCrawler(QObject *parent)
+{
+    return new NodeSetCrawler(_d->connection.client(), requestTimeout(), parent);
 }
 
 #include "moc_qtopcuabackend.cpp"

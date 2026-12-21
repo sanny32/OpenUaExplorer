@@ -61,6 +61,9 @@ public:
     ///
     Decision decision() const;
 
+protected:
+    void showEvent(QShowEvent *event) override;
+
 private:
     ///
     /// \brief Configures the header banner for an untrusted prompt or a plain view.

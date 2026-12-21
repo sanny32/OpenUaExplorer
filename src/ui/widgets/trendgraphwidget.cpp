@@ -237,6 +237,7 @@ void TrendGraphWidget::applyLiveValues(const QVector<OpcUaDataValue> &values)
     if (_mode != Mode::Live)
         return;
     QSet<QString> updatedNodes;
+    qreal latest = 0;
     for (const OpcUaDataValue &value : values) {
         auto it = _series.find(value.nodeId);
         if (it == _series.end())
@@ -245,19 +246,28 @@ void TrendGraphWidget::applyLiveValues(const QVector<OpcUaDataValue> &values)
         if (!it->appendLive(value))
             continue;
         const QVector<QPointF> &points = it->points();
-        if (points.size() == before)
-            continue;
         const QPointF &point = points.constLast();
-        if (_display.lineType == TrendLineType::Step && points.size() >= 2)
-            _chart->appendPoint(value.nodeId, toChartX(point.x()),
-                                points.at(points.size() - 2).y(), value.status);
-        _chart->appendPoint(value.nodeId, toChartX(point.x()), point.y(), value.status);
+        latest = qMax(latest, point.x());
         updatedNodes.insert(value.nodeId);
+        if (points.size() == before) {
+            refeedSeries(*it);
+            continue;
+        }
+        if (_display.lineType == TrendLineType::Step && points.size() >= 2)
+            _chart->appendPoint(value.nodeId, point.x(),
+                                points.at(points.size() - 2).y(), value.status);
+        _chart->appendPoint(value.nodeId, point.x(), point.y(), value.status);
     }
     if (!_livePaused && !updatedNodes.isEmpty()) {
-        const qreal now = toChartX(QDateTime::currentMSecsSinceEpoch());
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const qreal end = qMax(qreal(now), latest);
         for (const QString &nodeId : std::as_const(updatedNodes))
-            _chart->extendSeriesTo(nodeId, now);
+            _chart->extendSeriesTo(nodeId, end);
+        if (_display.autoScrollLive && latest > now && latest > _chart->timeWindow().max) {
+            applyWindow();
+            if (_display.autoScale)
+                autoScale();
+        }
     }
 }
 
@@ -279,7 +289,7 @@ void TrendGraphWidget::applyHistory(const QString &nodeId,
         it->setHistory(values);
     refeedSeries(*it);
     if (_mode == Mode::Live && !_livePaused)
-        _chart->extendSeriesTo(nodeId, toChartX(QDateTime::currentMSecsSinceEpoch()));
+        _chart->extendSeriesTo(nodeId, liveWindowEnd());
 }
 
 ///
@@ -289,7 +299,7 @@ void TrendGraphWidget::applyHistory(const QString &nodeId,
 ///
 void TrendGraphWidget::setTimeWindow(qreal startMsEpoch, qreal endMsEpoch)
 {
-    _chart->setTimeWindow(toChartX(startMsEpoch), toChartX(endMsEpoch));
+    _chart->setTimeWindow(startMsEpoch, endMsEpoch);
 }
 
 ///
@@ -540,7 +550,7 @@ void TrendGraphWidget::setLivePaused(bool paused)
     _livePaused = paused;
     ui->toolbar->setLivePaused(paused);
     if (!paused) {
-        extendLiveSeries(QDateTime::currentMSecsSinceEpoch());
+        extendLiveSeries(liveWindowEnd());
         applyWindow();
         if (_display.autoScale)
             autoScale();
@@ -662,7 +672,7 @@ void TrendGraphWidget::refreshLiveView()
     if (_livePaused || _series.isEmpty())
         return;
 
-    extendLiveSeries(QDateTime::currentMSecsSinceEpoch());
+    extendLiveSeries(liveWindowEnd());
     if (_display.autoScrollLive)
         applyWindow();
     if (_display.autoScale)
@@ -675,9 +685,20 @@ void TrendGraphWidget::refreshLiveView()
 ///
 void TrendGraphWidget::extendLiveSeries(qint64 endMsEpoch)
 {
-    const qreal chartEnd = toChartX(static_cast<qreal>(endMsEpoch));
+    const qreal chartEnd = static_cast<qreal>(endMsEpoch);
     for (auto it = _series.cbegin(); it != _series.cend(); ++it)
         _chart->extendSeriesTo(it.key(), chartEnd);
+}
+
+///
+/// \brief Includes samples timestamped ahead of the client clock in the live window.
+///
+qint64 TrendGraphWidget::liveWindowEnd() const
+{
+    qint64 end = QDateTime::currentMSecsSinceEpoch();
+    for (const TrendSeries &series : _series)
+        end = series.liveWindowEnd(end);
+    return end;
 }
 
 ///
@@ -687,7 +708,7 @@ void TrendGraphWidget::applyWindow()
 {
     const qint64 end = (_mode == Mode::History && _windowEndMs > 0)
         ? _windowEndMs
-        : QDateTime::currentMSecsSinceEpoch();
+        : liveWindowEnd();
     const qint64 start = end - _windowMs;
     setTimeWindow(static_cast<qreal>(start), static_cast<qreal>(end));
     if (_customInterval)
@@ -819,7 +840,7 @@ void TrendGraphWidget::exportChart()
 }
 
 ///
-/// \brief Applies the timestamp display mode and re-feeds the chart.
+/// \brief Applies the timestamp display mode to the chart.
 /// \param mode Local time or UTC.
 ///
 void TrendGraphWidget::setTimestampMode(AppSettings::TimestampMode mode)
@@ -827,37 +848,7 @@ void TrendGraphWidget::setTimestampMode(AppSettings::TimestampMode mode)
     if (_timestampMode == mode)
         return;
     _timestampMode = mode;
-    for (const TrendSeries &series : std::as_const(_series))
-        refeedSeries(series);
-    if (_mode == Mode::Live && !_livePaused)
-        extendLiveSeries(QDateTime::currentMSecsSinceEpoch());
-    applyWindow();
-}
-
-///
-/// \brief Maps an epoch timestamp to the chart's local-time X axis.
-/// \param epochMs Source timestamp in milliseconds since the epoch (UTC).
-/// \return X position so the local-time axis renders the chosen wall clock.
-///
-qreal TrendGraphWidget::toChartX(qreal epochMs) const
-{
-    if (_timestampMode != AppSettings::TimestampMode::Utc)
-        return epochMs;
-    const qint64 offsetMs = qint64(QDateTime::currentDateTime().offsetFromUtc()) * 1000;
-    return epochMs - static_cast<qreal>(offsetMs);
-}
-
-///
-/// \brief Maps an X position read back from the chart to an epoch timestamp.
-/// \param chartX X position on the chart's local-time axis.
-/// \return Timestamp in milliseconds since the epoch (UTC).
-///
-qreal TrendGraphWidget::fromChartX(qreal chartX) const
-{
-    if (_timestampMode != AppSettings::TimestampMode::Utc)
-        return chartX;
-    const qint64 offsetMs = qint64(QDateTime::currentDateTime().offsetFromUtc()) * 1000;
-    return chartX + static_cast<qreal>(offsetMs);
+    _chart->setUtcDisplay(mode == AppSettings::TimestampMode::Utc);
 }
 
 ///
@@ -879,8 +870,8 @@ void TrendGraphWidget::refeedSeries(const TrendSeries &series)
     for (int i = 0; i < points.size(); ++i) {
         const QString status = i < statuses.size() ? statuses.at(i) : QString();
         if (_display.lineType == TrendLineType::Step && i > 0)
-            mapped.append(ChartPoint{toChartX(points.at(i).x()), points.at(i - 1).y(), status});
-        mapped.append(ChartPoint{toChartX(points.at(i).x()), points.at(i).y(), status});
+            mapped.append(ChartPoint{points.at(i).x(), points.at(i - 1).y(), status});
+        mapped.append(ChartPoint{points.at(i).x(), points.at(i).y(), status});
     }
     _chart->setPoints(series.nodeId(), mapped);
 }
@@ -973,12 +964,10 @@ bool TrendGraphWidget::zoomChart(const QPoint &globalPos, int angleDelta, bool v
 void TrendGraphWidget::zoomTimeWindow(const QPoint &globalPos, qreal factor)
 {
     ChartRange window = _chart->timeWindow();
-    window.min = fromChartX(window.min);
-    window.max = fromChartX(window.max);
 
     QPointF cursor;
     const qreal anchor = _chart->valueAt(globalPos, &cursor)
-        ? fromChartX(cursor.x())
+        ? cursor.x()
         : window.max;
 
     if (!ChartZoom::scaleRange(&window, anchor, factor,
@@ -1033,8 +1022,8 @@ void TrendGraphWidget::panChart(const QPoint &globalPos)
         return;
 
     ChartRange window = _chart->timeWindow();
-    window.min = fromChartX(window.min) - delta.x();
-    window.max = fromChartX(window.max) - delta.x();
+    window.min = window.min - delta.x();
+    window.max = window.max - delta.x();
     applyCustomWindow(window);
 }
 

@@ -65,6 +65,10 @@
 <context>
     <name>AddressSpaceWidget</name>
     <message>
+        <source>Export to NodeSet2...</source>
+        <translation>Экспорт в NodeSet2...</translation>
+    </message>
+    <message>
         <source>Search nodes...</source>
         <translation>Поиск узлов...</translation>
     </message>
@@ -4190,6 +4194,123 @@ Do you want to save them?</source>
     <message>
         <source>Auto</source>
         <translation>Авто</translation>
+    </message>
+</context>
+<context>
+    <name>NodeSetExportDialog</name>
+    <message>
+        <source>Export to NodeSet2</source>
+        <translation>Экспорт в NodeSet2</translation>
+    </message>
+    <message>
+        <source>Export options</source>
+        <translation>Параметры экспорта</translation>
+    </message>
+    <message>
+        <source>Selected branch</source>
+        <translation>Выбранная ветка</translation>
+    </message>
+    <message>
+        <source>All application nodes under Objects</source>
+        <translation>Все прикладные узлы в Objects</translation>
+    </message>
+    <message>
+        <source>Include current variable values</source>
+        <translation>Сохранить текущие значения переменных</translation>
+    </message>
+    <message>
+        <source>Include custom data type definitions</source>
+        <translation>Сохранить определения пользовательских типов данных</translation>
+    </message>
+    <message>
+        <source>Skip the Server branch</source>
+        <translation>Пропустить ветку Server</translation>
+    </message>
+    <message>
+        <source>Standard nodes are excluded from the file.</source>
+        <translation>Стандартные узлы не включаются в файл.</translation>
+    </message>
+    <message>
+        <source>The destination server supplies them during import.</source>
+        <translation>Их предоставляет сервер, который импортирует файл.</translation>
+    </message>
+    <message>
+        <source>OPC UA NodeSet2 (*.xml)</source>
+        <translation>OPC UA NodeSet2 (*.xml)</translation>
+    </message>
+    <message>
+        <source>Export is unavailable.</source>
+        <translation>Экспорт недоступен.</translation>
+    </message>
+    <message>
+        <source>Counting nodes… Found %1</source>
+        <translation>Подсчёт узлов… Найдено %1</translation>
+    </message>
+    <message>
+        <source>Processed %1 of %2 discovered nodes</source>
+        <translation>Обработано узлов %1 из %2</translation>
+    </message>
+    <message>
+        <source>Connection lost. Waiting for reconnection…</source>
+        <translation>Соединение потеряно. Ожидание переподключения…</translation>
+    </message>
+    <message>
+        <source>Saved with %1 omitted values and %2 substitutions of custom types or references.</source>
+        <translation>Файл сохранён. Пропущено значений — %1. Заменено пользовательских типов или ссылок — %2.</translation>
+    </message>
+</context>
+<context>
+    <name>NodeSetCrawler</name>
+    <message>
+        <source>The server request timed out.</source>
+        <translation>Сервер не ответил вовремя.</translation>
+    </message>
+    <message>
+        <source>Disconnected.</source>
+        <translation>Соединение потеряно.</translation>
+    </message>
+    <message>
+        <source>Could not read the namespace table.</source>
+        <translation>Не удалось прочитать таблицу пространств имён.</translation>
+    </message>
+    <message>
+        <source>Cannot open node %1.</source>
+        <translation>Не удалось открыть узел %1.</translation>
+    </message>
+    <message>
+        <source>Cannot read node %1.</source>
+        <translation>Не удалось прочитать узел %1.</translation>
+    </message>
+    <message>
+        <source>Cannot browse node %1.</source>
+        <translation>Не удалось получить ссылки узла %1.</translation>
+    </message>
+    <message>
+        <source>Missing base type for %1.</source>
+        <translation>Не найден базовый тип для %1.</translation>
+    </message>
+</context>
+<context>
+    <name>NodeSetExporter</name>
+    <message>
+        <source>Missing base type for %1.</source>
+        <translation>Не найден базовый тип для %1.</translation>
+    </message>
+    <message>
+        <source>No application nodes were found.</source>
+        <translation>Прикладные узлы не найдены.</translation>
+    </message>
+    <message>
+        <source>Invalid node identifier or XML content.</source>
+        <translation>Некорректный идентификатор узла или содержимое XML.</translation>
+    </message>
+    <message>
+        <source>Missing namespace URI for index %1.</source>
+        <translation>Нет URI пространства имён с индексом %1.</translation>
+    </message>
+    <message>
+        <source>Could not write XML.</source>
+        <translation>Не удалось записать XML.</translation>
     </message>
 </context>
 </TS>

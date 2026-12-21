@@ -39,6 +39,10 @@ add_library(ouaexp_core STATIC
     opcua/addressspacecrawler.h
     opcua/namespacecrawler.cpp
     opcua/namespacecrawler.h
+    opcua/nodesetcrawler.cpp
+    opcua/nodesetcrawler.h
+    opcua/nodesetexporter.cpp
+    opcua/nodesetexporter.h
     opcua/nodesearchcrawler.cpp
     opcua/nodesearchcrawler.h
     opcua/subtreevariablecrawler.cpp

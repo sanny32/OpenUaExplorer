@@ -98,6 +98,16 @@ void CertificateTrustDialog::setViewOnly(bool viewOnly)
 }
 
 ///
+/// \brief Fits the certificate fields when the dialog opens on its target screen.
+/// \param event Show event being handled.
+///
+void CertificateTrustDialog::showEvent(QShowEvent *event)
+{
+    QDialog::showEvent(event);
+    ui->detailsWidget->fitDialogHeight(*this);
+}
+
+///
 /// \brief Configures the header banner for an untrusted prompt or a plain view.
 /// \param untrusted True for the warning banner, false for a neutral header.
 ///

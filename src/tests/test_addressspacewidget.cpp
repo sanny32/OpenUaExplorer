@@ -9,20 +9,25 @@
 #include <QAbstractItemModel>
 #include <QBuffer>
 #include <QColor>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QIcon>
 #include <QImage>
 #include <QLineEdit>
+#include <QProgressBar>
 #include <QSignalSpy>
 #include <QTableView>
 #include <QTest>
 #include <QTranslator>
 #include <QTreeView>
 
+#include "dialogs/nodesetexportdialog.h"
 #include "opcua/standardnodeid.h"
 #include "widgets/addressspacewidget.h"
 #include "widgets/spinneraction.h"
+#include "widgets/elidedlabel.h"
 
 ///
 /// \brief UI tests for AddressSpaceWidget.
@@ -32,6 +37,8 @@ class TestAddressSpaceWidget : public QObject
     Q_OBJECT
 
 private slots:
+    void exportScopeAndDefaults();
+    void exportPathBelowCounter();
     void selectionRefreshesReferences();
     void searchRequestsSubtreeCrawl();
     void searchSpinnerReplacesClearButton();
@@ -797,6 +804,113 @@ void TestAddressSpaceWidget::selectedServerIconsStayLegible()
     QCOMPARE(speedImage.pixelColor(2, 2).alpha(), 0);
     QCOMPARE(selectedCenter(1).pixelColor(16, 16), QColor(0x22, 0xc5, 0x5e));
     QCOMPARE(selectedCenter(2).pixelColor(16, 16), QColor(0x01, 0x01, 0x01));
+}
+
+///
+/// \brief Standard folders offer the application tree and live values require explicit selection.
+///
+void TestAddressSpaceWidget::exportScopeAndDefaults()
+{
+    NodeSetExportDialog standard(nullptr, "ns=0;i=85", {}, nullptr);
+    auto *scope = standard.findChild<QComboBox *>("scope");
+    QVERIFY(scope);
+    QVERIFY(!scope->isEnabled());
+    QCOMPARE(scope->currentIndex(), 1);
+    NodeSetExportDialog branch(nullptr, "ns=2;s=Pump", {}, nullptr);
+    scope = branch.findChild<QComboBox *>("scope");
+    auto *values = branch.findChild<QCheckBox *>("values");
+    auto *server = branch.findChild<QCheckBox *>("skipServer");
+    auto *progress = branch.findChild<QProgressBar *>("progress");
+    QVERIFY(progress);
+    QVERIFY(!progress->isTextVisible());
+    QVERIFY(scope && values && server);
+    QVERIFY(scope->isEnabled());
+    QCOMPARE(scope->currentIndex(), 0);
+    QVERIFY(!values->isChecked());
+    QVERIFY(!server->isEnabled());
+    scope->setCurrentIndex(1);
+    QVERIFY(server->isEnabled());
+    QVERIFY(server->isChecked());
+}
+
+///
+/// \brief The path spans the row between the count and the progress bar without moving either.
+///
+void TestAddressSpaceWidget::exportPathBelowCounter()
+{
+    NodeSetExportDialog dialog(nullptr, "ns=2;i=101", {}, nullptr);
+    auto *counter = dialog.findChild<QLabel *>("status");
+    auto *node = dialog.findChild<ElidedLabel *>("currentNode");
+    auto *bar = dialog.findChild<QProgressBar *>("progress");
+    QVERIFY(counter && node && bar);
+    QVERIFY(bar->isHidden());
+    dialog.show();
+    QVERIFY(counter->isVisible() && node->isVisible());
+    QVERIFY(!counter->text().isEmpty() && !node->text().isEmpty());
+    QCOMPARE(counter->foregroundRole(), QPalette::PlaceholderText);
+    QCOMPARE(node->foregroundRole(), QPalette::PlaceholderText);
+    QVERIFY(node->y() > counter->geometry().bottom());
+    const QPoint hintPosition = node->pos();
+    const QSize initialSize = dialog.size();
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 0, 0, QString()));
+    QCoreApplication::processEvents();
+    QCOMPARE(dialog.size(), initialSize);
+    QCOMPARE(counter->foregroundRole(), QPalette::WindowText);
+    QVERIFY(node->text().isEmpty());
+    QCOMPARE(node->pos(), hintPosition);
+    const QString path = "Objects/Pump/" + QString(300, 'X');
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 42, 0, path));
+    QCOMPARE(bar->minimum(), 0);
+    QCOMPARE(bar->maximum(), 0);
+    QVERIFY(counter->text().contains("42"));
+    QTRY_VERIFY(node->isElided());
+    QCOMPARE(dialog.size(), initialSize);
+    const QPoint countingPosition = node->pos();
+    const QRect barGeometry = bar->geometry();
+    QVERIFY(bar->isVisible());
+    QVERIFY(node->y() > counter->geometry().bottom());
+    QVERIFY(bar->y() > node->geometry().bottom());
+    QCOMPARE(node->x(), counter->x());
+    QCOMPARE(node->width(), counter->width());
+    QCOMPARE(node->width(), bar->width());
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 0, 883, path));
+    const int maximum = bar->maximum();
+    QVERIFY(maximum > 0);
+    QCOMPARE(bar->value(), 0);
+    QSignalSpy steps(bar, &QProgressBar::valueChanged);
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 80, 883, path));
+    QTRY_COMPARE(bar->value(), 80 * maximum / 883);
+    QVERIFY(steps.size() > 1);
+    int previous = 0;
+    for (const auto &step : steps) {
+        QVERIFY(step.first().toInt() > previous);
+        previous = step.first().toInt();
+    }
+    QCOMPARE(node->pos(), countingPosition);
+    QTRY_VERIFY(node->isElided());
+    QCOMPARE(dialog.size(), initialSize);
+    QCOMPARE(node->text(), path);
+    QCOMPARE(node->foregroundRole(), QPalette::PlaceholderText);
+    QCOMPARE(node->toolTip(), node->text());
+    QCOMPARE(bar->geometry(), barGeometry);
+    QVERIFY(counter->text().contains("80"));
+    QVERIFY(counter->text().contains("883"));
+    const QPoint position = node->pos();
+    const QString next = "Objects/Data/Conditions/CycleComplete";
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 100, 883, next));
+    QCOMPARE(node->text(), next);
+    QCOMPARE(bar->maximum(), maximum);
+    QTRY_COMPARE(bar->value(), 100 * maximum / 883);
+    QTRY_VERIFY(!node->isElided());
+    QCOMPARE(node->pos(), position);
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 12345, 123456, next));
+    QCoreApplication::processEvents();
+    QCOMPARE(node->pos(), position);
+    QCOMPARE(bar->geometry(), barGeometry);
+    QVERIFY(counter->width() >= counter->sizeHint().width());
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 123456, 123456, next));
+    QTRY_COMPARE(bar->value(), maximum);
+    QCOMPARE(dialog.size(), initialSize);
 }
 
 QTEST_MAIN(TestAddressSpaceWidget)

@@ -657,6 +657,12 @@ void AddressSpaceWidget::showTreeContextMenu(const QPoint &pos)
     });
     eventsAction->setEnabled(info.nodeClass == OpcUa::Object);
 
+    if (info.nodeClass == OpcUa::Object || OpcUa::isVariable(info.nodeClass)) {
+        menu.addSeparator();
+        menu.addAction(tr("Export to NodeSet2..."), this,
+                       [this, info] { emit exportNodeSetRequested(info); });
+    }
+
     menu.exec(ui->addressTree->viewport()->mapToGlobal(pos));
 }
 

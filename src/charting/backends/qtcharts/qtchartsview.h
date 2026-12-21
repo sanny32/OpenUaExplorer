@@ -21,11 +21,12 @@ class QChart;
 class QChartView;
 class QLineSeries;
 class QValueAxis;
-class QDateTimeAxis;
+class QCategoryAxis;
 class QGraphicsEllipseItem;
 class QTimer;
 class ChartCallout;
 class ChartHoverFilter;
+class QDateTime;
 
 ///
 /// \brief Renders trend series with Qt Charts behind the IChartView API.
@@ -59,6 +60,10 @@ public:
     ///
     void extendSeriesTo(const ChartSeriesId &id, qreal xMsEpoch) override;
     void setPoints(const ChartSeriesId &id, const QVector<ChartPoint> &points) override;
+    ///
+    /// \brief Selects UTC or local time for axis labels and point tooltips.
+    ///
+    void setUtcDisplay(bool utc) override;
     void setTimeWindow(qreal startMsEpoch, qreal endMsEpoch) override;
     ChartRange timeWindow() const override;
     ChartRange valueRange() const override;
@@ -89,11 +94,14 @@ private:
     void scheduleHideCallout();
     void hideCallout();
     void styleLegendMarkers();
+    void updateTimeLabels();
+    QDateTime displayTime(qint64 epochMs) const;
 
     QChartView *_view = nullptr;
     QChart *_chart = nullptr;
     QValueAxis *_axisY = nullptr;
-    QDateTimeAxis *_axisX = nullptr;
+    QCategoryAxis *_axisX = nullptr;
+    bool _utcDisplay = false;
     QHash<ChartSeriesId, QLineSeries *> _series;
     QHash<ChartSeriesId, QVector<QString>> _statuses;
     QSet<ChartSeriesId> _extendedSeries;

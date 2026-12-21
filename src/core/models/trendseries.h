@@ -9,6 +9,7 @@
 #pragma once
 
 #include <QColor>
+#include <QElapsedTimer>
 #include <QPointF>
 #include <QString>
 #include <QVector>
@@ -108,6 +109,12 @@ public:
     ///
     const QVector<QPointF> &points() const;
 
+    ///
+    /// \brief Advances the live window on the sample timeline when it leads the client clock.
+    /// \param endMsEpoch Proposed right edge in milliseconds since the epoch.
+    ///
+    qint64 liveWindowEnd(qint64 endMsEpoch) const;
+
     /// \brief Returns the OPC UA status text aligned with points().
     /// \return Status strings in point order.
     ///
@@ -179,5 +186,7 @@ private:
     bool _visible = true;
     QVector<QPointF> _points;
     QVector<QString> _statuses;
+    QElapsedTimer _liveElapsed;
+    qint64 _liveAnchorMs = 0;
     int _maxPoints = 50000;
 };

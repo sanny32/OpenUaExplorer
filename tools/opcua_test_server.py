@@ -165,6 +165,7 @@ def create_expired_server_certificate(certificate_dir, application_uri):
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=48401)
+    parser.add_argument("--browse-overload", action="store_true")
     parser.add_argument("--user", help="Enable username authentication for this user name.")
     parser.add_argument("--password", default="", help="Password expected together with --user.")
     parser.add_argument("--certificate-auth", action="store_true",
@@ -220,6 +221,22 @@ def main() -> int:
         ua.VariantType.Double,
     )
     answer.set_writable()
+    if args.browse_overload:
+        from asyncua.common.utils import ServiceError
+
+        view = server.aio_obj.iserver.view_service
+        browse = view.browse
+        failures = [ua.StatusCodes.BadTooManyOperations, ua.StatusCodes.BadSecureChannelClosed]
+
+        def overloaded_browse(params):
+            for desc in params.NodesToBrowse:
+                if desc.NodeId == ua.NodeId("the.answer.busy", idx):
+                    raise ServiceError(ua.StatusCodes.BadTooManyOperations)
+                if failures and desc.NodeId == ua.NodeId("the.answer.Icon", idx):
+                    raise ServiceError(failures.pop(0))
+            return browse(params)
+
+        view.browse = overloaded_browse
     answer.add_property(
         ua.NodeId("the.answer.Icon", idx),
         ua.QualifiedName("Icon", 0),

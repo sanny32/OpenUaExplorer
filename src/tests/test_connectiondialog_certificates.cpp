@@ -6,7 +6,12 @@
 /// \brief Tests ConnectionDialog certificate and trust behavior.
 ///
 
+#include <QScreen>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QTest>
+
+#include "dialogs/certificatetrustdialog.h"
 
 #include "test_connectiondialog_support.h"
 
@@ -25,6 +30,8 @@ private slots:
     void certificateStatusRowsAlignBadgeToRight();
     void serverTrustStateFollowsTrustList();
     void trustIsRefusedForACertificateOutsideItsValidity();
+    void trustDialogFitsDetails_data();
+    void trustDialogFitsDetails();
 
 private:
     QTemporaryDir _settingsDirectory;
@@ -211,6 +218,49 @@ void TestConnectionDialogCertificates::trustIsRefusedForACertificateOutsideItsVa
     QCOMPARE(trustButton->text(), QStringLiteral("Trust"));
     QVERIFY(!trustButton->isEnabled());
     QVERIFY(!trustButton->toolTip().isEmpty());
+}
+
+///
+/// \brief Covers both server certificate views and the fallback for limited screen space.
+///
+void TestConnectionDialogCertificates::trustDialogFitsDetails_data()
+{
+    QTest::addColumn<bool>("viewOnly");
+    QTest::addColumn<bool>("needsScrolling");
+    QTest::newRow("trust-prompt") << false << false;
+    QTest::newRow("read-only") << true << false;
+    QTest::newRow("oversized-details") << false << true;
+}
+
+///
+/// \brief Verifies the certificate fields fit on opening whenever screen space permits.
+///
+void TestConnectionDialogCertificates::trustDialogFitsDetails()
+{
+    QFETCH(bool, viewOnly);
+    QFETCH(bool, needsScrolling);
+    CertificateTrustDialog dialog;
+    dialog.setViewOnly(viewOnly);
+    dialog.setCertificate(QByteArrayLiteral("invalid"),
+                          QStringLiteral("Certificate validation failed. BadCertificateUntrusted"));
+
+    auto *scroll = dialog.findChild<QScrollArea *>(QStringLiteral("detailsScrollArea"));
+    QVERIFY(scroll);
+    if (needsScrolling) {
+        auto *technicalGroup = scroll->findChild<QWidget *>(QStringLiteral("technicalGroupBox"));
+        QVERIFY(technicalGroup);
+        technicalGroup->setMinimumHeight(dialog.screen()->availableGeometry().height());
+    }
+
+    dialog.resize(680, 420);
+    dialog.show();
+
+    if (needsScrolling)
+        QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
+    else
+        QTRY_COMPARE_WITH_TIMEOUT(scroll->verticalScrollBar()->maximum(), 0, 1000);
+    QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+    QVERIFY(dialog.frameGeometry().height() <= dialog.screen()->availableGeometry().height());
 }
 
 QTEST_MAIN(TestConnectionDialogCertificates)

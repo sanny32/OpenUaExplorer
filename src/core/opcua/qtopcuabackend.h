@@ -14,6 +14,11 @@ class QtOpcUaBackend : public OpcUaBackend
 
 public:
     ///
+    /// \brief Creates a single-use export job tied to the current session.
+    ///
+    NodeSetCrawler *createNodeSetCrawler(QObject *parent) override;
+
+    ///
     /// \brief Constructs the backend and registers its transferable metatypes.
     /// \param parent Parent object.
     ///

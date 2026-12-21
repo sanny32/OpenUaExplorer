@@ -13,9 +13,11 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QSet>
 #include <QSignalSpy>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <QtOpcUa/qopcuatype.h>
@@ -24,6 +26,7 @@
 
 #include "formatters/attributeformatter.h"
 #include "opcua/connectionprofile.h"
+#include "opcua/nodesetcrawler.h"
 #include "opcua/opcuabackend.h"
 #include "opcua/qtopcuabackend.h"
 #include "opcua/opcuatypes.h"
@@ -46,6 +49,105 @@ bool waitForState(const OpcUaBackend &service, OpcUaConnectionState target,
         QTest::qWait(20);
     }
     return service.state() == target;
+}
+
+///
+/// \brief The answer variable and its Icon property must be counted before either is exported.
+///
+void verifyExportProgress(QtOpcUaBackend &service, const ConnectionProfile &profile,
+                          const QString &nodeId)
+{
+    QTemporaryDir directory;
+    const auto path = directory.filePath("answer.xml");
+    QScopedPointer<NodeSetCrawler> job(service.createNodeSetCrawler(nullptr));
+    QSignalSpy progress(job.data(), &NodeSetCrawler::progress);
+    QSignalSpy finished(job.data(), &NodeSetCrawler::finished);
+    NodeSet::Options options;
+    options.rootId = nodeId;
+    options.rootPath = "Objects/TheAnswer";
+    options.values = true;
+    job->start(options, path);
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 15000);
+    QCOMPARE(finished.first().first().toString(), QString());
+    QVERIFY(progress.size() >= 4);
+    QCOMPARE(progress.first().at(1).toInt(), 0);
+    int previous = -1;
+    int found = 0;
+    for (const auto &event : progress) {
+        const int processed = event.at(0).toInt();
+        const int total = event.at(1).toInt();
+        if (total == 0) {
+            QCOMPARE(previous, -1);
+            found = processed;
+            continue;
+        }
+        QCOMPARE(found, 2);
+        QCOMPARE(total, found);
+        QCOMPARE(processed, previous + 1);
+        previous = processed;
+        if (processed == 1)
+            QCOMPARE(event.at(2).toString(), QString("Objects/TheAnswer/Icon"));
+    }
+    QCOMPARE(previous, 2);
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto xml = file.readAll();
+    QCOMPARE(xml.count("<UAVariable "), 2);
+    QVERIFY(xml.contains("<uax:Double>42</uax:Double>"));
+
+    QScopedPointer<NodeSetCrawler> failed(service.createNodeSetCrawler(nullptr));
+    QSignalSpy steps(failed.data(), &NodeSetCrawler::progress);
+    QSignalSpy error(failed.data(), &NodeSetCrawler::finished);
+    failed->start(options, directory.filePath("missing/answer.xml"));
+    QTRY_COMPARE_WITH_TIMEOUT(error.size(), 1, 15000);
+    QVERIFY(!error.first().first().toString().isEmpty());
+    QVERIFY(!steps.isEmpty());
+    QCOMPARE(steps.last().at(0).toInt(), 1);
+    QCOMPARE(steps.last().at(1).toInt(), 2);
+
+    file.close();
+    QScopedPointer<NodeSetCrawler> busy(service.createNodeSetCrawler(nullptr));
+    QSignalSpy rejected(busy.data(), &NodeSetCrawler::finished);
+    options.rootId = nodeId + ".busy";
+    busy->start(options, path);
+    QTRY_COMPARE_WITH_TIMEOUT(rejected.size(), 1, 15000);
+    const auto message = rejected.first().first().toString();
+    QVERIFY(message.contains(options.rootId));
+    QVERIFY(message.contains("BadTooManyOperations"));
+    QCOMPARE(service.state(), OpcUaConnectionState::Connected);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), xml);
+    file.close();
+
+    // Dropping the session mid-crawl pauses the job until the client reconnects and then finishes.
+    const auto resumedPath = directory.filePath("resumed.xml");
+    QScopedPointer<NodeSetCrawler> resumed(service.createNodeSetCrawler(nullptr));
+    QSignalSpy waiting(resumed.data(), &NodeSetCrawler::waitingForReconnect);
+    QSignalSpy resumedFinished(resumed.data(), &NodeSetCrawler::finished);
+    options.rootId = nodeId;
+    bool dropped = false;
+    QObject::connect(resumed.data(), &NodeSetCrawler::progress, resumed.data(),
+                     [&service, &dropped](int, int, const QString &) {
+        if (!dropped) {
+            dropped = true;
+            service.disconnectFromEndpoint();
+        }
+    });
+    resumed->start(options, resumedPath);
+    QTRY_COMPARE_WITH_TIMEOUT(waiting.size(), 1, 15000);
+    QCOMPARE(waiting.first().first().toBool(), true);
+    QVERIFY(resumedFinished.isEmpty());
+    QVERIFY(waitForState(service, OpcUaConnectionState::Disconnected, 15000));
+    service.connectToEndpoint(profile, QString(), QString());
+    QVERIFY2(waitForState(service, OpcUaConnectionState::Connected, 15000),
+             qPrintable(service.lastError()));
+    QTRY_COMPARE_WITH_TIMEOUT(resumedFinished.size(), 1, 15000);
+    QCOMPARE(resumedFinished.first().first().toString(), QString());
+    QCOMPARE(waiting.size(), 2);
+    QCOMPARE(waiting.last().first().toBool(), false);
+    QFile resumedFile(resumedPath);
+    QVERIFY(resumedFile.open(QIODevice::ReadOnly));
+    QCOMPARE(resumedFile.readAll(), xml);
 }
 
 } // namespace
@@ -82,7 +184,8 @@ private:
 void TestOpcUaIntegration::initTestCase()
 {
     QString skipReason;
-    if (!_server.start({QStringLiteral("--port"), QStringLiteral("48401")}, &skipReason))
+    if (!_server.start({QStringLiteral("--port"), QStringLiteral("48401"),
+                        QStringLiteral("--browse-overload")}, &skipReason))
         QSKIP(qPrintable(skipReason));
 
     _endpoint = _server.endpoint();
@@ -143,6 +246,8 @@ void TestOpcUaIntegration::discoverConnectBrowseReadWrite()
     service.connectToEndpoint(profile, QString(), QString());
     QVERIFY2(waitForState(service, OpcUaConnectionState::Connected, 15000),
              qPrintable(service.lastError()));
+
+    verifyExportProgress(service, profile, _nodeId);
 
     // 3. Browse the Objects folder and find our variable.
     QSignalSpy browseSpy(&service, &OpcUaBackend::browseFinished);

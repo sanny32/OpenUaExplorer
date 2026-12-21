@@ -10,7 +10,6 @@
 #include <QClipboard>
 #include <QFileDialog>
 #include <QSaveFile>
-#include <QScreen>
 
 #include "appcolors.h"
 #include "certificatedetailsdialog.h"
@@ -56,7 +55,7 @@ void CertificateDetailsDialog::setCertificate(const QByteArray &certificate,
 {
     ui->detailsWidget->setCertificate(certificate, certificatePath);
     if (isVisible())
-        adjustHeightToContents();
+        ui->detailsWidget->fitDialogHeight(*this);
 }
 
 ///
@@ -66,20 +65,7 @@ void CertificateDetailsDialog::setCertificate(const QByteArray &certificate,
 void CertificateDetailsDialog::showEvent(QShowEvent *event)
 {
     AppBaseDialog::showEvent(event);
-    adjustHeightToContents();
-}
-
-///
-/// \brief Grows the dialog to fit certificate fields within the available screen height.
-///
-void CertificateDetailsDialog::adjustHeightToContents()
-{
-    layout()->activate();
-    const int contentHeight = ui->detailsWidget->contentHeightForWidth(ui->detailsWidget->width());
-    const int desiredHeight = height() - ui->detailsWidget->height() + contentHeight;
-    const int frameHeight = frameGeometry().height() - height();
-    const int availableHeight = screen()->availableGeometry().height() - frameHeight;
-    resize(width(), qMin(qMax(height(), desiredHeight), availableHeight));
+    ui->detailsWidget->fitDialogHeight(*this);
 }
 
 ///

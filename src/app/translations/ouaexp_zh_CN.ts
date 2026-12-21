@@ -65,6 +65,10 @@
 <context>
     <name>AddressSpaceWidget</name>
     <message>
+        <source>Export to NodeSet2...</source>
+        <translation>导出为 NodeSet2...</translation>
+    </message>
+    <message>
         <source>Search nodes...</source>
         <translation>搜索节点…</translation>
     </message>
@@ -4176,6 +4180,119 @@ Do you want to save them?</source>
     <message>
         <source>Auto</source>
         <translation>自动</translation>
+    </message>
+</context>
+<context>
+    <name>NodeSetExportDialog</name>
+    <message>
+        <source>Export to NodeSet2</source>
+        <translation>导出为 NodeSet2</translation>
+    </message>
+    <message>
+        <source>Export options</source>
+        <translation>导出选项</translation>
+    </message>
+    <message>
+        <source>Selected branch</source>
+        <translation>所选分支</translation>
+    </message>
+    <message>
+        <source>All application nodes under Objects</source>
+        <translation>Objects 下的所有应用节点</translation>
+    </message>
+    <message>
+        <source>Include current variable values</source>
+        <translation>包含变量当前值</translation>
+    </message>
+    <message>
+        <source>Include custom data type definitions</source>
+        <translation>包含自定义数据类型定义</translation>
+    </message>
+    <message>
+        <source>Skip the Server branch</source>
+        <translation>跳过 Server 分支</translation>
+    </message>
+    <message>
+        <source>Standard nodes are excluded from the file.</source>
+        <translation>文件中不包含标准节点。</translation>
+    </message>
+    <message>
+        <source>The destination server supplies them during import.</source>
+        <translation>导入时，目标服务器会提供这些节点。</translation>
+    </message>
+    <message>
+        <source>OPC UA NodeSet2 (*.xml)</source>
+        <translation>OPC UA NodeSet2 (*.xml)</translation>
+    </message>
+    <message>
+        <source>Export is unavailable.</source>
+        <translation>无法导出。</translation>
+    </message>
+    <message>
+        <source>Counting nodes… Found %1</source>
+        <translation>正在统计节点… 已发现 %1 个</translation>
+    </message>
+    <message>
+        <source>Processed %1 of %2 discovered nodes</source>
+        <translation>已处理 %1 个节点，共发现 %2 个</translation>
+    </message>
+    <message>
+        <source>Saved with %1 omitted values and %2 substitutions of custom types or references.</source>
+        <translation>已保存。已跳过 %1 个值，替换了 %2 个自定义类型或引用。</translation>
+    </message>
+</context>
+<context>
+    <name>NodeSetCrawler</name>
+    <message>
+        <source>The server request timed out.</source>
+        <translation>服务器请求超时。</translation>
+    </message>
+    <message>
+        <source>Disconnected.</source>
+        <translation>连接已断开。</translation>
+    </message>
+    <message>
+        <source>Could not read the namespace table.</source>
+        <translation>无法读取命名空间表。</translation>
+    </message>
+    <message>
+        <source>Cannot open node %1.</source>
+        <translation>无法打开节点 %1。</translation>
+    </message>
+    <message>
+        <source>Cannot read node %1.</source>
+        <translation>无法读取节点 %1。</translation>
+    </message>
+    <message>
+        <source>Cannot browse node %1.</source>
+        <translation>无法浏览节点 %1。</translation>
+    </message>
+    <message>
+        <source>Missing base type for %1.</source>
+        <translation>缺少 %1 的基类型。</translation>
+    </message>
+</context>
+<context>
+    <name>NodeSetExporter</name>
+    <message>
+        <source>Missing base type for %1.</source>
+        <translation>缺少 %1 的基类型。</translation>
+    </message>
+    <message>
+        <source>No application nodes were found.</source>
+        <translation>未找到应用节点。</translation>
+    </message>
+    <message>
+        <source>Invalid node identifier or XML content.</source>
+        <translation>节点标识符或 XML 内容无效。</translation>
+    </message>
+    <message>
+        <source>Missing namespace URI for index %1.</source>
+        <translation>缺少索引 %1 的命名空间 URI。</translation>
+    </message>
+    <message>
+        <source>Could not write XML.</source>
+        <translation>无法写入 XML。</translation>
     </message>
 </context>
 </TS>

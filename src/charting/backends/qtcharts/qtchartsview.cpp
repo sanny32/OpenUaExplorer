@@ -14,7 +14,8 @@
 
 #include <QtCharts/QChart>
 #include <QtCharts/QChartView>
-#include <QtCharts/QDateTimeAxis>
+#include <QtCharts/QCategoryAxis>
+#include <QTimeZone>
 #include <QtCharts/QLegend>
 #include <QtCharts/QLegendMarker>
 #include <QtCharts/QLineSeries>
@@ -475,7 +476,7 @@ private:
 QtChartsView::QtChartsView(QWidget *parent)
     : _chart(new QChart)
     , _axisY(new QValueAxis)
-    , _axisX(new QDateTimeAxis)
+    , _axisX(new QCategoryAxis)
 {
     _chart->legend()->setVisible(true);
     _chart->legend()->setAlignment(Qt::AlignTop);
@@ -485,14 +486,13 @@ QtChartsView::QtChartsView(QWidget *parent)
 
     _chart->setMargins(QMargins(4, 0, 4, 4));
 
-    _axisX->setFormat(QStringLiteral("HH:mm:ss"));
-    _axisX->setTickCount(4);
+    _axisX->setLabelsPosition(QCategoryAxis::AxisLabelsPositionOnValue);
     _chart->addAxis(_axisX, Qt::AlignBottom);
     _chart->addAxis(_axisY, Qt::AlignLeft);
 
     const qreal now = static_cast<qreal>(QDateTime::currentMSecsSinceEpoch());
-    _axisX->setRange(QDateTime::fromMSecsSinceEpoch(qint64(now - kDefaultWindowMs)),
-                     QDateTime::fromMSecsSinceEpoch(qint64(now)));
+    _axisX->setRange(now - kDefaultWindowMs, now);
+    updateTimeLabels();
     _axisY->setRange(0.0, 1.0);
 
     _view = new QChartView(_chart, parent);
@@ -561,7 +561,7 @@ void QtChartsView::showCallout(QLineSeries *series, const ChartSeriesId &id, int
     const QString status = statusIndex >= 0 && statusIndex < statuses.size()
         ? statuses.at(statusIndex)
         : QString();
-    const QDateTime time = QDateTime::fromMSecsSinceEpoch(qint64(value.x()));
+    const QDateTime time = displayTime(qint64(value.x()));
 
     _callout->setData(series->color(), series->name(),
                       time.toString(QStringLiteral("HH:mm:ss")),
@@ -849,9 +849,56 @@ void QtChartsView::setPoints(const ChartSeriesId &id, const QVector<ChartPoint> 
 ///
 void QtChartsView::setTimeWindow(qreal startMsEpoch, qreal endMsEpoch)
 {
-    _axisX->setRange(QDateTime::fromMSecsSinceEpoch(qint64(startMsEpoch)),
-                     QDateTime::fromMSecsSinceEpoch(qint64(endMsEpoch)));
+    if (startMsEpoch < endMsEpoch
+        && (startMsEpoch != _axisX->min() || endMsEpoch != _axisX->max())) {
+        _axisX->setRange(startMsEpoch, endMsEpoch);
+        updateTimeLabels();
+    }
     refreshCallout();
+}
+
+///
+/// \brief Selects UTC or local time for axis labels and point tooltips.
+///
+void QtChartsView::setUtcDisplay(bool utc)
+{
+    if (_utcDisplay == utc)
+        return;
+
+    _utcDisplay = utc;
+    updateTimeLabels();
+    refreshCallout();
+}
+
+///
+/// \brief Formats chart times in the selected display zone.
+///
+QDateTime QtChartsView::displayTime(qint64 epochMs) const
+{
+    const QDateTime time = QDateTime::fromMSecsSinceEpoch(epochMs, QTimeZone::UTC);
+    return _utcDisplay ? time : time.toLocalTime();
+}
+
+///
+/// \brief Places formatted labels at their original epoch coordinates.
+///
+void QtChartsView::updateTimeLabels()
+{
+    constexpr int tickCount = 4;
+    for (const QString &label : _axisX->categoriesLabels())
+        _axisX->remove(label);
+
+    const ChartRange window = timeWindow();
+    _axisX->setStartValue(window.min - 1);
+    for (int tick = 0; tick < tickCount; ++tick) {
+        const qreal position = window.min + window.span() * tick / (tickCount - 1);
+        const QDateTime time = displayTime(qint64(position));
+        QString label = time.toString(QStringLiteral("HH:mm:ss"));
+        if (_axisX->categoriesLabels().contains(label))
+            label = time.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz tt"));
+        if (!_axisX->categoriesLabels().contains(label))
+            _axisX->append(label, position);
+    }
 }
 
 ///
@@ -860,8 +907,7 @@ void QtChartsView::setTimeWindow(qreal startMsEpoch, qreal endMsEpoch)
 ///
 ChartRange QtChartsView::timeWindow() const
 {
-    return { static_cast<qreal>(_axisX->min().toMSecsSinceEpoch()),
-             static_cast<qreal>(_axisX->max().toMSecsSinceEpoch()) };
+    return { _axisX->min(), _axisX->max() };
 }
 
 ///

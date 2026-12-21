@@ -294,7 +294,7 @@ void QlementineAppStyle::polishWidget(QWidget* widget) const
     if (auto* label = qobject_cast<QLabel*>(widget)) {
         if (label->inherits("QTipLabel")) {
             label->setForegroundRole(QPalette::ToolTipText);
-        } else {
+        } else if (label->foregroundRole() != QPalette::PlaceholderText) {
             label->setForegroundRole(QPalette::WindowText);
         }
     }
