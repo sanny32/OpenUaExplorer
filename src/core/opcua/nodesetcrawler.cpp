@@ -305,12 +305,9 @@ void NodeSetCrawler::attributesReady()
         if (node.dataType.isEmpty())
             return fail(tr("Cannot read node %1.").arg(node.id));
     }
-    if (kind == Kind::Object || kind == Kind::Variable) {
-        if (node.typeDefinition.isEmpty() || !standard(node.typeDefinition)) {
-            if (!node.typeDefinition.isEmpty())
-                ++_simplified;
-            node.typeDefinition = kind == Kind::Object ? "i=58" : "i=63";
-        }
+    if ((kind == Kind::Object || kind == Kind::Variable) && !standard(node.typeDefinition)) {
+        ++_simplified;
+        node.typeDefinition.clear();
     }
     if (kind == Kind::DataType) {
         node.definition = _current->attribute(Attr::DataTypeDefinition);
