@@ -207,36 +207,37 @@ void NodeSetCrawler::next()
     if (!_current)
         return fail(tr("Cannot open node %1.").arg(id));
     _current->setParent(this);
-    if (_counting) {
-        connect(_current, &QOpcUaNode::browseFinished, this, &NodeSetCrawler::browseReady);
-        _timer.start();
-        if (!_current->browseChildren())
-            fail(tr("Cannot browse node %1.").arg(id));
-        return;
-    }
+    _browseRetries = 0;
+    connect(_current, &QOpcUaNode::browseFinished, this, &NodeSetCrawler::browseReady);
+    if (_counting)
+        return browse();
     connect(_current, &QOpcUaNode::attributeRead, this, &NodeSetCrawler::attributesReady);
-    if (_position == 0 && !standard(id)) {
-        connect(_current, &QOpcUaNode::browseFinished, this, &NodeSetCrawler::rootTypeReady,
-                Qt::SingleShotConnection);
-        _timer.start();
-        if (!_current->browseChildren(QOpcUa::ReferenceTypeId::HasTypeDefinition))
-            fail(tr("Cannot browse node %1.").arg(id));
-        return;
-    }
+    if (_position == 0)
+        return browse();
     read();
 }
 
 ///
-/// \brief A selected root has no incoming browse result carrying its type definition.
+/// \brief Reissues the current browse without advancing the export queue.
 ///
-void NodeSetCrawler::rootTypeReady(const QList<QOpcUaReferenceDescription> &refs,
-                                   QOpcUa::UaStatusCode status)
+void NodeSetCrawler::browse()
 {
-    if (!QOpcUa::isSuccessStatus(status))
-        return fail(tr("Cannot browse node %1.").arg(_nodes.first().id));
-    if (!refs.isEmpty())
-        _nodes.first().typeDefinition = refs.first().targetNodeId().nodeId();
-    read();
+    if (_done || !_current)
+        return;
+    _timer.start();
+    bool sent;
+    if (_counting) {
+        sent = _current->browseChildren();
+    } else if (_nodes.at(_position).kind == Kind::DataType) {
+        QOpcUaBrowseRequest request;
+        request.setReferenceTypeId(QOpcUa::ReferenceTypeId::HasSubtype);
+        request.setBrowseDirection(QOpcUaBrowseRequest::BrowseDirection::Inverse);
+        sent = _current->browse(request);
+    } else {
+        sent = _current->browseChildren(QOpcUa::ReferenceTypeId::HasTypeDefinition);
+    }
+    if (!sent)
+        fail(tr("Cannot browse node %1.").arg(_nodes.at(_position).id));
 }
 
 ///
@@ -311,14 +312,7 @@ void NodeSetCrawler::attributesReady()
     }
     if (kind == Kind::DataType) {
         node.definition = _current->attribute(Attr::DataTypeDefinition);
-        QOpcUaBrowseRequest request;
-        request.setReferenceTypeId(QOpcUa::ReferenceTypeId::HasSubtype);
-        request.setBrowseDirection(QOpcUaBrowseRequest::BrowseDirection::Inverse);
-        connect(_current, &QOpcUaNode::browseFinished, this, &NodeSetCrawler::browseReady);
-        _timer.start();
-        if (!_current->browse(request))
-            fail(tr("Cannot browse node %1.").arg(node.id));
-        return;
+        return browse();
     }
     const QVariant arguments = signature(node) ? node.value : QVariant();
     addDataType(node.dataType);
@@ -338,13 +332,28 @@ void NodeSetCrawler::attributesReady()
 void NodeSetCrawler::browseReady(const QList<QOpcUaReferenceDescription> &refs, QOpcUa::UaStatusCode status)
 {
     const auto node = _nodes.at(_position);
-    if (!QOpcUa::isSuccessStatus(status))
-        return fail(tr("Cannot browse node %1.").arg(node.id));
+    if (!QOpcUa::isSuccessStatus(status)) {
+        using Code = QOpcUa::UaStatusCode;
+        const bool transient = status == Code::BadTooManyOperations || status == Code::BadTimeout
+            || status == Code::BadRequestTimeout || status == Code::BadResourceUnavailable
+            || status == Code::BadWouldBlock;
+        if (transient && _browseRetries < 2 && _client && _client->state() == QOpcUaClient::Connected) {
+            _timer.stop();
+            const int delay = _browseRetries++ == 0 ? 250 : 1000;
+            QTimer::singleShot(delay, this, &NodeSetCrawler::browse);
+            return;
+        }
+        return fail(tr("Cannot browse node %1.").arg(node.id) + " " + QOpcUa::statusToString(status));
+    }
     if (_counting) {
         for (const auto &ref : refs)
             addChild(ref);
         if (_position + 1 == _nodes.size())
             emit progress(_total, 0, currentPath());
+    } else if (node.kind != Kind::DataType) {
+        if (!refs.isEmpty())
+            _nodes.first().typeDefinition = refs.first().targetNodeId().nodeId();
+        return read();
     } else {
         if (refs.isEmpty())
             return fail(tr("Missing base type for %1.").arg(node.id));

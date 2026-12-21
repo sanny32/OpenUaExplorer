@@ -103,6 +103,19 @@ void verifyExportProgress(QtOpcUaBackend &service, const QString &nodeId)
     QVERIFY(!steps.isEmpty());
     QCOMPARE(steps.last().at(0).toInt(), 1);
     QCOMPARE(steps.last().at(1).toInt(), 2);
+
+    file.close();
+    QScopedPointer<NodeSetCrawler> busy(service.createNodeSetCrawler(nullptr));
+    QSignalSpy rejected(busy.data(), &NodeSetCrawler::finished);
+    options.rootId = nodeId + ".busy";
+    busy->start(options, path);
+    QTRY_COMPARE_WITH_TIMEOUT(rejected.size(), 1, 15000);
+    const auto message = rejected.first().first().toString();
+    QVERIFY(message.contains(options.rootId));
+    QVERIFY(message.contains("BadTooManyOperations"));
+    QCOMPARE(service.state(), OpcUaConnectionState::Connected);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), xml);
 }
 
 } // namespace
@@ -139,7 +152,8 @@ private:
 void TestOpcUaIntegration::initTestCase()
 {
     QString skipReason;
-    if (!_server.start({QStringLiteral("--port"), QStringLiteral("48401")}, &skipReason))
+    if (!_server.start({QStringLiteral("--port"), QStringLiteral("48401"),
+                        QStringLiteral("--browse-overload")}, &skipReason))
         QSKIP(qPrintable(skipReason));
 
     _endpoint = _server.endpoint();

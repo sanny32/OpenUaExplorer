@@ -45,7 +45,7 @@ private:
     void save();
     void read();
     void attributesReady();
-    void rootTypeReady(const QList<QOpcUaReferenceDescription> &refs, QOpcUa::UaStatusCode status);
+    void browse();
     void browseReady(const QList<QOpcUaReferenceDescription> &refs, QOpcUa::UaStatusCode status);
     void enqueue(const QString &id, QOpcUa::NodeClass kind, const QString &type = {});
     void addChild(const QOpcUaReferenceDescription &ref);
@@ -64,6 +64,7 @@ private:
     QList<NodeSet::Node> _nodes;
     QHash<QString, int> _positions;
     int _position = -1;
+    int _browseRetries = 0;
     int _total = 0;
     int _processed = 0;
     bool _counting = true;
