@@ -28,13 +28,15 @@
     </widget>
    </item>
    <item>
-    <layout class="QHBoxLayout" name="statusLayout" stretch="0,1">
+    <layout class="QVBoxLayout" name="statusLayout">
+     <property name="spacing"><number>4</number></property>
      <item><widget class="QLabel" name="status">
       <property name="textFormat"><enum>Qt::PlainText</enum></property>
-      <property name="text"><string>Standard nodes are supplied by the destination server.</string></property>
+      <property name="text"><string>Standard nodes are excluded from the file.</string></property>
      </widget></item>
      <item><widget class="ElidedLabel" name="currentNode">
       <property name="textFormat"><enum>Qt::PlainText</enum></property>
+      <property name="text"><string>The destination server supplies them during import.</string></property>
       <property name="sizePolicy"><sizepolicy hsizetype="Ignored" vsizetype="Preferred"/></property>
      </widget></item>
     </layout>

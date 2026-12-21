@@ -4213,8 +4213,12 @@ Do you want to save them?</source>
         <translation>跳过 Server 分支</translation>
     </message>
     <message>
-        <source>Standard nodes are supplied by the destination server.</source>
-        <translation>标准节点由目标服务器提供。</translation>
+        <source>Standard nodes are excluded from the file.</source>
+        <translation>文件中不包含标准节点。</translation>
+    </message>
+    <message>
+        <source>The destination server supplies them during import.</source>
+        <translation>导入时，目标服务器会提供这些节点。</translation>
     </message>
     <message>
         <source>OPC UA NodeSet2 (*.xml)</source>

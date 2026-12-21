@@ -4220,8 +4220,12 @@ Möchten Sie sie speichern?</translation>
         <translation>Zweig Server überspringen</translation>
     </message>
     <message>
-        <source>Standard nodes are supplied by the destination server.</source>
-        <translation>Standardknoten werden vom Zielserver bereitgestellt.</translation>
+        <source>Standard nodes are excluded from the file.</source>
+        <translation>Standardknoten sind nicht in der Datei enthalten.</translation>
+    </message>
+    <message>
+        <source>The destination server supplies them during import.</source>
+        <translation>Der Zielserver stellt sie beim Import bereit.</translation>
     </message>
     <message>
         <source>OPC UA NodeSet2 (*.xml)</source>

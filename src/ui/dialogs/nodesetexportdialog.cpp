@@ -26,10 +26,13 @@ NodeSetExportDialog::NodeSetExportDialog(OpcUaBackend *backend, const QString &n
 {
     ui->setupUi(this);
     setMinimumWidth(fontMetrics().averageCharWidth() * 64);
+    auto policy = ui->progress->sizePolicy();
+    policy.setRetainSizeWhenHidden(true);
+    ui->progress->setSizePolicy(policy);
     ui->progress->hide();
+    ui->status->setForegroundRole(QPalette::PlaceholderText);
     _fill = new QPropertyAnimation(ui->progress, "value", this);
     _fill->setDuration(200);
-    ui->currentNode->hide();
     ui->currentNode->setForegroundRole(QPalette::PlaceholderText);
     connect(ui->currentNode, &ElidedLabel::elisionChanged,
             ui->currentNode, &ElidedLabel::updateFullTextToolTip);
@@ -63,7 +66,6 @@ void NodeSetExportDialog::start()
         return finish(tr("Export is unavailable."), 0, 0);
     ui->options->setEnabled(false);
     ui->buttons->button(DialogButtonBox::Save)->setEnabled(false);
-    ui->progress->show();
     updateProgress(0, 0, {});
     connect(job, &NodeSetCrawler::progress, this, &NodeSetExportDialog::updateProgress);
     connect(job, &NodeSetCrawler::finished, this, &NodeSetExportDialog::finish);
@@ -82,17 +84,13 @@ void NodeSetExportDialog::start()
 ///
 void NodeSetExportDialog::updateProgress(int processed, int total, const QString &path)
 {
+    ui->status->setForegroundRole(QPalette::WindowText);
     const QString format = tr("Processed %1 of %2 discovered nodes");
-    if (ui->currentNode->isHidden()) {
-        // Reserve both counts before showing the path so digit changes cannot shift it.
-        ui->status->setText(format.arg(888888).arg(888888));
-        ui->status->setMinimumWidth(ui->status->sizeHint().width());
-    }
     ui->status->setText(total == 0 ? tr("Counting nodes… Found %1").arg(processed)
                                    : format.arg(processed).arg(total));
+    ui->progress->show();
     advanceBar(processed, total);
     ui->currentNode->setText(path);
-    ui->currentNode->show();
     ui->currentNode->updateFullTextToolTip();
 }
 

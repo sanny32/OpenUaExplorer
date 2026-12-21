@@ -4227,8 +4227,12 @@ Do you want to save them?</source>
         <translation>Пропустить ветку Server</translation>
     </message>
     <message>
-        <source>Standard nodes are supplied by the destination server.</source>
-        <translation>Стандартные узлы предоставляет сервер, который импортирует файл.</translation>
+        <source>Standard nodes are excluded from the file.</source>
+        <translation>Стандартные узлы не включаются в файл.</translation>
+    </message>
+    <message>
+        <source>The destination server supplies them during import.</source>
+        <translation>Их предоставляет сервер, который импортирует файл.</translation>
     </message>
     <message>
         <source>OPC UA NodeSet2 (*.xml)</source>
