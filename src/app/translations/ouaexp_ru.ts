@@ -4239,6 +4239,10 @@ Do you want to save them?</source>
         <translation>Экспорт недоступен.</translation>
     </message>
     <message>
+        <source>Counting nodes… Found %1</source>
+        <translation>Подсчёт узлов… Найдено %1</translation>
+    </message>
+    <message>
         <source>Processed %1 of %2 discovered nodes</source>
         <translation>Обработано узлов %1 из %2</translation>
     </message>

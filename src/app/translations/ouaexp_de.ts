@@ -4232,6 +4232,10 @@ Möchten Sie sie speichern?</translation>
         <translation>Export nicht verfügbar.</translation>
     </message>
     <message>
+        <source>Counting nodes… Found %1</source>
+        <translation>Knoten werden gezählt… %1 gefunden</translation>
+    </message>
+    <message>
         <source>Processed %1 of %2 discovered nodes</source>
         <translation>%1 von %2 gefundenen Knoten verarbeitet</translation>
     </message>

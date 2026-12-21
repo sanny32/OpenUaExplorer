@@ -63,6 +63,8 @@ void NodeSetCrawler::start(const NodeSet::Options &options, const QString &path)
     _path = path;
     const QString root = standard(options.rootId) ? "ns=0;i=85" : options.rootId;
     enqueue(root, Kind::Undefined);
+    if (standard(root))
+        _nodes.first().displayName = QStringLiteral("Objects");
     if (!standard(root))
         _nodes.first().parents.append(NodeSet::Reference{"i=35", "i=85"});
     connect(_client, &QOpcUaClient::namespaceArrayUpdated, this, [this](const QStringList &uris) {
@@ -114,6 +116,8 @@ void NodeSetCrawler::enqueue(const QString &id, Kind kind, const QString &type)
     node.typeDefinition = type;
     _positions.insert(id, _nodes.size());
     _nodes.append(node);
+    if (_counting && !standard(id))
+        ++_total;
 }
 
 ///
@@ -140,34 +144,76 @@ void NodeSetCrawler::addChild(const QOpcUaReferenceDescription &ref)
                          || (_position == 0 && id != "ns=0;i=2253")))
         return;
     enqueue(id, kind, ref.typeDefinition().nodeId());
-    _nodes[_positions.value(id)].name = ref.browseName();
+    auto &child = _nodes[_positions.value(id)];
+    child.name = ref.browseName();
+    child.displayName = ref.displayName().text();
     QString relation = ref.refTypeId();
     if (!standard(relation)) {
         relation = "i=47";
         ++_simplified;
     }
-    _nodes[_positions.value(id)].parents.append(NodeSet::Reference{relation, parent});
+    child.parents.append(NodeSet::Reference{relation, parent});
 }
 
 ///
-/// \brief Advances only once both attribute reads and browsing succeeded.
+/// \brief Samples the current path without moving the export target as type dependencies appear.
+///
+void NodeSetCrawler::reportProgress()
+{
+    const bool lastInstance = !_counting && _processed + 1 == _total;
+    if (!lastInstance && _lastProgress.isValid() && _lastProgress.elapsed() < 200)
+        return;
+    _lastProgress.start();
+    if (_counting)
+        emit progress(_total, 0, currentPath());
+    else if (_processed < _total)
+        emit progress(_processed, _total, currentPath());
+}
+
+///
+/// \brief Reserves completion for the successful atomic commit.
+///
+void NodeSetCrawler::save()
+{
+    _done = true;
+    _nodes.removeIf([](const NodeSet::Node &node) { return standard(node.id); });
+    const QString error = NodeSet::save(_path, _uris, _nodes, _omitted);
+    if (error.isEmpty())
+        emit progress(_total, _total, {});
+    emit finished(error, _omitted, _simplified);
+}
+
+///
+/// \brief Browses the hierarchy once, then reuses the same queue for attribute reads.
 ///
 void NodeSetCrawler::next()
 {
     releaseNode();
     ++_position;
-    if (_position == _nodes.size()) {
-        _done = true;
-        _nodes.removeIf([](const NodeSet::Node &node) { return standard(node.id); });
-        const QString error = NodeSet::save(_path, _uris, _nodes, _omitted);
-        emit finished(error, _omitted, _simplified);
-        return;
+    if (_counting && _position == _nodes.size()) {
+        _counting = false;
+        _position = 0;
+        _lastProgress.invalidate();
     }
+    if (!_counting) {
+        while (_position < _nodes.size() && standard(_nodes.at(_position).id))
+            ++_position;
+        if (_position == _nodes.size())
+            return save();
+    }
+    reportProgress();
     const QString id = _nodes.at(_position).id;
     _current = _client ? _client->node(id) : nullptr;
     if (!_current)
         return fail(tr("Cannot open node %1.").arg(id));
     _current->setParent(this);
+    if (_counting) {
+        connect(_current, &QOpcUaNode::browseFinished, this, &NodeSetCrawler::browseReady);
+        _timer.start();
+        if (!_current->browseChildren())
+            fail(tr("Cannot browse node %1.").arg(id));
+        return;
+    }
     connect(_current, &QOpcUaNode::attributeRead, this, &NodeSetCrawler::attributesReady);
     if (_position == 0 && !standard(id)) {
         connect(_current, &QOpcUaNode::browseFinished, this, &NodeSetCrawler::rootTypeReady,
@@ -254,10 +300,6 @@ void NodeSetCrawler::attributesReady()
     node.kind = kind;
     node.displayName = _current->attribute(Attr::DisplayName).value<QOpcUaLocalizedText>().text();
     node.description = _current->attribute(Attr::Description).value<QOpcUaLocalizedText>().text();
-    if (!_lastProgress.isValid() || _lastProgress.elapsed() >= 200 || _position + 1 == _nodes.size()) {
-        _lastProgress.start();
-        emit progress(_position, _nodes.size(), currentPath());
-    }
     if (kind == Kind::Variable) {
         readVariable(node);
         if (node.dataType.isEmpty())
@@ -270,29 +312,43 @@ void NodeSetCrawler::attributesReady()
             node.typeDefinition = kind == Kind::Object ? "i=58" : "i=63";
         }
     }
-    connect(_current, &QOpcUaNode::browseFinished, this, &NodeSetCrawler::browseReady);
-    _timer.start();
     if (kind == Kind::DataType) {
         node.definition = _current->attribute(Attr::DataTypeDefinition);
         QOpcUaBrowseRequest request;
         request.setReferenceTypeId(QOpcUa::ReferenceTypeId::HasSubtype);
         request.setBrowseDirection(QOpcUaBrowseRequest::BrowseDirection::Inverse);
+        connect(_current, &QOpcUaNode::browseFinished, this, &NodeSetCrawler::browseReady);
+        _timer.start();
         if (!_current->browse(request))
             fail(tr("Cannot browse node %1.").arg(node.id));
-    } else if (!_current->browseChildren()) {
-        fail(tr("Cannot browse node %1.").arg(node.id));
+        return;
     }
+    const QVariant arguments = signature(node) ? node.value : QVariant();
+    addDataType(node.dataType);
+    if (arguments.isValid()) {
+        const auto args = arguments.typeId() == QMetaType::QVariantList
+            ? arguments.toList() : QVariantList{arguments};
+        for (const auto &arg : args)
+            addDataType(arg.value<QOpcUaArgument>().dataTypeId());
+    }
+    ++_processed;
+    next();
 }
 
 ///
-/// \brief Queues local children and referenced data types without holding invalidated list references.
+/// \brief Only hierarchy discovery contributes to the count; type definitions are export metadata.
 ///
 void NodeSetCrawler::browseReady(const QList<QOpcUaReferenceDescription> &refs, QOpcUa::UaStatusCode status)
 {
     const auto node = _nodes.at(_position);
     if (!QOpcUa::isSuccessStatus(status))
         return fail(tr("Cannot browse node %1.").arg(node.id));
-    if (node.kind == Kind::DataType) {
+    if (_counting) {
+        for (const auto &ref : refs)
+            addChild(ref);
+        if (_position + 1 == _nodes.size())
+            emit progress(_total, 0, currentPath());
+    } else {
         if (refs.isEmpty())
             return fail(tr("Missing base type for %1.").arg(node.id));
         const QString base = refs.first().targetNodeId().nodeId();
@@ -301,16 +357,6 @@ void NodeSetCrawler::browseReady(const QList<QOpcUaReferenceDescription> &refs, 
         const auto definition = node.definition.value<QOpcUaStructureDefinition>();
         for (const auto &field : definition.fields())
             addDataType(field.dataType());
-    } else {
-        for (const auto &ref : refs)
-            addChild(ref);
-        addDataType(node.dataType);
-        if (signature(node) && node.value.isValid()) {
-            const auto args = node.value.typeId() == QMetaType::QVariantList
-                ? node.value.toList() : QVariantList{node.value};
-            for (const auto &arg : args)
-                addDataType(arg.value<QOpcUaArgument>().dataTypeId());
-        }
     }
     next();
 }

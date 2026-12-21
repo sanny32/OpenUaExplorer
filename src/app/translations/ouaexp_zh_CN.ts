@@ -4225,6 +4225,10 @@ Do you want to save them?</source>
         <translation>无法导出。</translation>
     </message>
     <message>
+        <source>Counting nodes… Found %1</source>
+        <translation>正在统计节点… 已发现 %1 个</translation>
+    </message>
+    <message>
         <source>Processed %1 of %2 discovered nodes</source>
         <translation>已处理 %1 个节点，共发现 %2 个</translation>
     </message>

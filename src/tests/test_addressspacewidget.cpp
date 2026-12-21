@@ -841,12 +841,32 @@ void TestAddressSpaceWidget::exportNodeSharesCounterRow()
     NodeSetExportDialog dialog(nullptr, "ns=2;i=101", {}, nullptr);
     auto *counter = dialog.findChild<QLabel *>("status");
     auto *node = dialog.findChild<ElidedLabel *>("currentNode");
-    QVERIFY(counter && node);
+    auto *bar = dialog.findChild<QProgressBar *>("progress");
+    QVERIFY(counter && node && bar);
     QVERIFY(node->isHidden());
     dialog.show();
     const int width = dialog.width();
     const QString path = "Objects/Pump/" + QString(300, 'X');
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 42, 0, path));
+    QCOMPARE(bar->minimum(), 0);
+    QCOMPARE(bar->maximum(), 0);
+    QVERIFY(counter->text().contains("42"));
+    QTRY_VERIFY(node->isElided());
+    const QPoint countingPosition = node->pos();
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 0, 883, path));
+    const int maximum = bar->maximum();
+    QVERIFY(maximum > 0);
+    QCOMPARE(bar->value(), 0);
+    QSignalSpy steps(bar, &QProgressBar::valueChanged);
     QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 80, 883, path));
+    QTRY_COMPARE(bar->value(), 80 * maximum / 883);
+    QVERIFY(steps.size() > 1);
+    int previous = 0;
+    for (const auto &step : steps) {
+        QVERIFY(step.first().toInt() > previous);
+        previous = step.first().toInt();
+    }
+    QCOMPARE(node->pos(), countingPosition);
     QTRY_VERIFY(node->isElided());
     QCOMPARE(dialog.width(), width);
     QCOMPARE(node->text(), path);
@@ -860,12 +880,16 @@ void TestAddressSpaceWidget::exportNodeSharesCounterRow()
     const QString next = "Speed";
     QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 100, 883, next));
     QCOMPARE(node->text(), next);
+    QCOMPARE(bar->maximum(), maximum);
+    QTRY_COMPARE(bar->value(), 100 * maximum / 883);
     QTRY_VERIFY(!node->isElided());
     QCOMPARE(node->pos(), position);
     QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 12345, 123456, next));
     QCoreApplication::processEvents();
     QCOMPARE(node->pos(), position);
     QVERIFY(counter->width() >= counter->sizeHint().width());
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "updateProgress", 123456, 123456, next));
+    QTRY_COMPARE(bar->value(), maximum);
 }
 
 QTEST_MAIN(TestAddressSpaceWidget)

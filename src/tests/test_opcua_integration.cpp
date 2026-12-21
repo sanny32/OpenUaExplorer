@@ -13,9 +13,11 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QSet>
 #include <QSignalSpy>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <QtOpcUa/qopcuatype.h>
@@ -24,6 +26,7 @@
 
 #include "formatters/attributeformatter.h"
 #include "opcua/connectionprofile.h"
+#include "opcua/nodesetcrawler.h"
 #include "opcua/opcuabackend.h"
 #include "opcua/qtopcuabackend.h"
 #include "opcua/opcuatypes.h"
@@ -46,6 +49,60 @@ bool waitForState(const OpcUaBackend &service, OpcUaConnectionState target,
         QTest::qWait(20);
     }
     return service.state() == target;
+}
+
+///
+/// \brief The answer variable and its Icon property must be counted before either is exported.
+///
+void verifyExportProgress(QtOpcUaBackend &service, const QString &nodeId)
+{
+    QTemporaryDir directory;
+    const auto path = directory.filePath("answer.xml");
+    QScopedPointer<NodeSetCrawler> job(service.createNodeSetCrawler(nullptr));
+    QSignalSpy progress(job.data(), &NodeSetCrawler::progress);
+    QSignalSpy finished(job.data(), &NodeSetCrawler::finished);
+    NodeSet::Options options;
+    options.rootId = nodeId;
+    options.rootPath = "Objects/TheAnswer";
+    options.values = true;
+    job->start(options, path);
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 15000);
+    QCOMPARE(finished.first().first().toString(), QString());
+    QVERIFY(progress.size() >= 4);
+    QCOMPARE(progress.first().at(1).toInt(), 0);
+    int previous = -1;
+    int found = 0;
+    for (const auto &event : progress) {
+        const int processed = event.at(0).toInt();
+        const int total = event.at(1).toInt();
+        if (total == 0) {
+            QCOMPARE(previous, -1);
+            found = processed;
+            continue;
+        }
+        QCOMPARE(found, 2);
+        QCOMPARE(total, found);
+        QCOMPARE(processed, previous + 1);
+        previous = processed;
+        if (processed == 1)
+            QCOMPARE(event.at(2).toString(), QString("Objects/TheAnswer/Icon"));
+    }
+    QCOMPARE(previous, 2);
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto xml = file.readAll();
+    QCOMPARE(xml.count("<UAVariable "), 2);
+    QVERIFY(xml.contains("<uax:Double>42</uax:Double>"));
+
+    QScopedPointer<NodeSetCrawler> failed(service.createNodeSetCrawler(nullptr));
+    QSignalSpy steps(failed.data(), &NodeSetCrawler::progress);
+    QSignalSpy error(failed.data(), &NodeSetCrawler::finished);
+    failed->start(options, directory.filePath("missing/answer.xml"));
+    QTRY_COMPARE_WITH_TIMEOUT(error.size(), 1, 15000);
+    QVERIFY(!error.first().first().toString().isEmpty());
+    QVERIFY(!steps.isEmpty());
+    QCOMPARE(steps.last().at(0).toInt(), 1);
+    QCOMPARE(steps.last().at(1).toInt(), 2);
 }
 
 } // namespace
@@ -143,6 +200,8 @@ void TestOpcUaIntegration::discoverConnectBrowseReadWrite()
     service.connectToEndpoint(profile, QString(), QString());
     QVERIFY2(waitForState(service, OpcUaConnectionState::Connected, 15000),
              qPrintable(service.lastError()));
+
+    verifyExportProgress(service, _nodeId);
 
     // 3. Browse the Objects folder and find our variable.
     QSignalSpy browseSpy(&service, &OpcUaBackend::browseFinished);

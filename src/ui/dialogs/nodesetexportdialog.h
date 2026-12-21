@@ -12,6 +12,7 @@
 #include <memory>
 
 class OpcUaBackend;
+class QPropertyAnimation;
 namespace Ui { class NodeSetExportDialog; }
 
 class NodeSetExportDialog : public AppBaseDialog
@@ -32,10 +33,13 @@ public:
 
 private:
     void start();
-    Q_SLOT void updateProgress(int processed, int discovered, const QString &path);
+    Q_SLOT void updateProgress(int processed, int total, const QString &path);
+    void advanceBar(int processed, int total);
     void finish(const QString &error, int omitted, int simplified);
+    void showResult(int omitted, int simplified);
 
     std::unique_ptr<Ui::NodeSetExportDialog> ui;
+    QPropertyAnimation *_fill;
     OpcUaBackend *_backend;
     QString _nodeId;
     QString _path;

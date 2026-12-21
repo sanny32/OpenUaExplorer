@@ -9,6 +9,8 @@
 #include "nodesetexportdialog.h"
 
 #include <QFileDialog>
+#include <QPropertyAnimation>
+#include <QTimer>
 
 #include "messageboxdialog.h"
 #include "opcua/nodesetcrawler.h"
@@ -25,6 +27,8 @@ NodeSetExportDialog::NodeSetExportDialog(OpcUaBackend *backend, const QString &n
     ui->setupUi(this);
     setMinimumWidth(fontMetrics().averageCharWidth() * 64);
     ui->progress->hide();
+    _fill = new QPropertyAnimation(ui->progress, "value", this);
+    _fill->setDuration(200);
     ui->currentNode->hide();
     ui->currentNode->setForegroundRole(QPalette::PlaceholderText);
     connect(ui->currentNode, &ElidedLabel::elisionChanged,
@@ -60,6 +64,7 @@ void NodeSetExportDialog::start()
     ui->options->setEnabled(false);
     ui->buttons->button(DialogButtonBox::Save)->setEnabled(false);
     ui->progress->show();
+    updateProgress(0, 0, {});
     connect(job, &NodeSetCrawler::progress, this, &NodeSetExportDialog::updateProgress);
     connect(job, &NodeSetCrawler::finished, this, &NodeSetExportDialog::finish);
     const bool branch = ui->scope->currentIndex() == 0;
@@ -73,9 +78,9 @@ void NodeSetExportDialog::start()
 }
 
 ///
-/// \brief Shows counts because browsing can discover additional work.
+/// \brief Keeps the bar indeterminate until hierarchy discovery establishes the export total.
 ///
-void NodeSetExportDialog::updateProgress(int processed, int discovered, const QString &path)
+void NodeSetExportDialog::updateProgress(int processed, int total, const QString &path)
 {
     const QString format = tr("Processed %1 of %2 discovered nodes");
     if (ui->currentNode->isHidden()) {
@@ -83,10 +88,35 @@ void NodeSetExportDialog::updateProgress(int processed, int discovered, const QS
         ui->status->setText(format.arg(888888).arg(888888));
         ui->status->setMinimumWidth(ui->status->sizeHint().width());
     }
-    ui->status->setText(format.arg(processed).arg(discovered));
+    ui->status->setText(total == 0 ? tr("Counting nodes… Found %1").arg(processed)
+                                   : format.arg(processed).arg(total));
+    advanceBar(processed, total);
     ui->currentNode->setText(path);
     ui->currentNode->show();
     ui->currentNode->updateFullTextToolTip();
+}
+
+///
+/// \brief Interpolates between confirmed counts, including exports with just a few nodes.
+///
+void NodeSetExportDialog::advanceBar(int processed, int total)
+{
+    if (!total) {
+        ui->progress->setRange(0, 0);
+        return;
+    }
+    constexpr int scale = 10000;
+    if (ui->progress->maximum() == 0) {
+        ui->progress->setRange(0, scale);
+        ui->progress->setValue(0);
+    }
+    const int target = qint64(processed) * scale / total;
+    if (target <= ui->progress->value())
+        return;
+    _fill->stop();
+    _fill->setStartValue(ui->progress->value());
+    _fill->setEndValue(target);
+    _fill->start();
 }
 
 ///
@@ -99,10 +129,21 @@ void NodeSetExportDialog::finish(const QString &error, int omitted, int simplifi
         reject();
         return;
     }
-    if (omitted || simplified)
+    ui->buttons->setEnabled(false);
+    QTimer::singleShot(_fill->duration() + 200, this,
+                       [this, omitted, simplified] { showResult(omitted, simplified); });
+}
+
+///
+/// \brief Keeps completion visible before displaying any export warnings.
+///
+void NodeSetExportDialog::showResult(int omitted, int simplified)
+{
+    if (omitted || simplified) {
         MessageBoxDialog::information(this, windowTitle(),
             tr("Saved with %1 omitted values and %2 substitutions of custom types or references.")
                 .arg(omitted).arg(simplified));
+    }
     accept();
 }
 
