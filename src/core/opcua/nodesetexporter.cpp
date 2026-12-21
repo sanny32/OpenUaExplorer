@@ -251,8 +251,12 @@ void Writer::instance(const Node &node)
     xml.writeStartElement("References");
     for (const auto &parent : node.parents)
         reference(parent.type, parent.target, true);
-    if (!node.typeDefinition.isEmpty())
-        reference("i=40", node.typeDefinition, false);
+    if (node.kind == Kind::Object || node.kind == Kind::Variable) {
+        QString type = node.typeDefinition;
+        if (type.isEmpty() || QOpcUa::nodeIdEquals(type, "ns=0;i=0"))
+            type = node.kind == Kind::Object ? "i=58" : "i=63";
+        reference("i=40", type, false);
+    }
     xml.writeEndElement();
 }
 

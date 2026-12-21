@@ -89,6 +89,7 @@ class TestNodeSetExporter : public QObject
     Q_OBJECT
 private slots:
     void snapshot();
+    void nullTypeDefinitions();
     void failedSavePreservesFile();
     void unsupportedValue();
     void structureFields();
@@ -122,6 +123,31 @@ void TestNodeSetExporter::snapshot()
     QVERIFY(xml.contains("ArrayDimensions=\"2\" AccessLevel=\"3\""));
     QVERIFY(xml.contains("<uax:ListOfDouble>"));
     QVERIFY(xml.contains("<uax:Double>2.5</uax:Double>"));
+}
+
+///
+/// \brief Null browse results must not produce HasTypeDefinition references to the null NodeId.
+///
+void TestNodeSetExporter::nullTypeDefinitions()
+{
+    auto nodes = sample();
+    nodes[0].typeDefinition = "ns=0;i=0";
+    nodes[1].typeDefinition = "i=0";
+    nodes.last().typeDefinition = "ns=0;i=68";
+    QTemporaryDir directory;
+    const auto path = directory.filePath("model.xml");
+    int omitted = 0;
+    QCOMPARE(NodeSet::save(path, uris, nodes, omitted), QString());
+    const auto xml = contents(path);
+    QCOMPARE(xml.count("ReferenceType=\"i=40\""), 3);
+    QVERIFY(xml.contains("ReferenceType=\"i=40\">i=58</Reference>"));
+    QVERIFY(xml.contains("ReferenceType=\"i=40\">i=63</Reference>"));
+    QVERIFY(xml.contains("ReferenceType=\"i=40\">i=68</Reference>"));
+
+    nodes[0].typeDefinition.clear();
+    nodes[1].typeDefinition.clear();
+    QCOMPARE(NodeSet::save(path, uris, nodes, omitted), QString());
+    QCOMPARE(contents(path), xml);
 }
 
 ///
@@ -189,6 +215,7 @@ void TestNodeSetExporter::signatureAndParents()
     NodeSet::Node method;
     method.id = "ns=2;i=900";
     method.kind = QOpcUa::NodeClass::Method;
+    method.typeDefinition = "ns=0;i=0";
     method.name = {2, "Run"};
     method.displayName = "Run";
     method.parents = {{"i=47", nodes.first().id}, {"i=47", "i=85"}};
@@ -210,6 +237,7 @@ void TestNodeSetExporter::signatureAndParents()
     QVERIFY(NodeSet::save(path, uris, nodes, omitted).isEmpty());
     const auto xml = contents(path);
     QCOMPARE(xml.count("<UAMethod "), 1);
+    QVERIFY(!xml.contains("ReferenceType=\"i=40\">i=0</Reference>"));
     QCOMPARE(xml.count("ReferenceType=\"i=47\""), 4);
     QVERIFY(xml.contains("<uax:ListOfExtensionObject>"));
     QVERIFY(xml.contains("<uax:Identifier>ns=1;i=3000</uax:Identifier>"));
