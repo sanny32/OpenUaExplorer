@@ -8,6 +8,9 @@
 
 #include <QAction>
 #include <QGuiApplication>
+#include <QInputDialog>
+#include <QUuid>
+#include <QtOpcUa/qopcuatype.h>
 
 #include "addressspacemodule.h"
 #include "application.h"
@@ -35,6 +38,45 @@ namespace {
 /// \brief Number of variables a dropped folder may add without asking.
 ///
 constexpr int kFolderDropSilentLimit = 10;
+
+///
+/// \brief Expands compact NodeIds so manual entries match keys from the address space.
+/// \param text User-entered NodeId.
+/// \return Canonical NodeId or an empty string for invalid input.
+///
+QString normalizedNodeId(const QString &text)
+{
+    quint16 ns = 0;
+    QString id;
+    char type = 0;
+    if (!QOpcUa::nodeIdStringSplit(text, &ns, &id, &type))
+        return {};
+
+    switch (type) {
+    case 's':
+        return QOpcUa::nodeIdFromString(ns, id);
+    case 'i': {
+        bool ok = false;
+        const quint32 number = id.toUInt(&ok);
+        if (ok && id.front().isDigit())
+            return QOpcUa::nodeIdFromInteger(ns, number);
+        break;
+    }
+    case 'g': {
+        const QUuid guid(id);
+        if (guid.toString(QUuid::WithoutBraces).compare(id, Qt::CaseInsensitive) == 0)
+            return QOpcUa::nodeIdFromGuid(ns, guid);
+        break;
+    }
+    case 'b': {
+        const auto bytes = QByteArray::fromBase64Encoding(id.toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+        if (bytes && !bytes.decoded.isEmpty())
+            return QOpcUa::nodeIdFromByteString(ns, bytes.decoded);
+        break;
+    }
+    }
+    return {};
+}
 
 } // namespace
 
@@ -296,6 +338,7 @@ void DataAccessCoordinator::clearRuntimeState()
     _trendPanel->clearRuntimeData();
     _monitoringState.clear();
     _pendingDataAccessNodeIds.clear();
+    _manualNodeIds.clear();
     _pendingRestoreSubscriptions.clear();
     _pendingFolderDropNodeIds.clear();
     endFolderDropWait();
@@ -319,6 +362,7 @@ void DataAccessCoordinator::setOffline(bool offline)
 
     _monitoringState.clear();
     _pendingDataAccessNodeIds.clear();
+    _manualNodeIds.clear();
     _pendingRestoreSubscriptions.clear();
     _pendingFolderDropNodeIds.clear();
     endFolderDropWait();
@@ -462,6 +506,12 @@ void DataAccessCoordinator::onAttributeDetailsReady(const OpcUaNodeDetails &deta
     const bool pending = _pendingDataAccessNodeIds.remove(details.nodeId);
     const bool isRestore = _pendingRestoreSubscriptions.contains(details.nodeId);
     const QString restoreSubscription = _pendingRestoreSubscriptions.take(details.nodeId);
+    const bool manual = _manualNodeIds.remove(details.nodeId);
+    if (manual && (!error.isEmpty() || !OpcUa::isVariable(details.nodeClass))) {
+        const QString message = error.isEmpty()
+            ? tr("Could not find a variable with NodeId %1.").arg(details.nodeId) : error;
+        MessageBoxDialog::warning(_dialogParent, tr("Add Node"), message, DialogButtonBox::Ok);
+    }
     if (!error.isEmpty()) {
         finishFolderNode(details.nodeId, false);
         return;
@@ -755,6 +805,33 @@ void DataAccessCoordinator::onUnsubscribeRequested(const OpcUaNodeInfo &node)
 }
 
 ///
+/// \brief Requests a variable without changing the address-space selection.
+///
+void DataAccessCoordinator::promptForNodeId()
+{
+    QInputDialog dialog(_dialogParent);
+    dialog.setWindowTitle(tr("Add Node"));
+    dialog.setLabelText(tr("Variable NodeId (e.g. ns=2;s=Temperature or i=2258)"));
+    while (dialog.exec() == QDialog::Accepted) {
+        const QString nodeId = normalizedNodeId(dialog.textValue());
+        if (nodeId.isEmpty()) {
+            dialog.setLabelText(tr("Invalid NodeId. Enter a value like ns=2;s=Temperature or i=2258."));
+            continue;
+        }
+        if (_pendingDataAccessNodeIds.contains(nodeId))
+            return;
+        const auto nodes = _dataView->dataAccess()->monitoredNodes();
+        for (const auto &node : nodes) {
+            if (node.nodeId == nodeId)
+                return;
+        }
+        _manualNodeIds.insert(nodeId);
+        addNodeById(nodeId);
+        return;
+    }
+}
+
+///
 /// \brief Reads a node so it can be added to Data Access after its attributes arrive.
 /// \param nodeId Node to add.
 ///
@@ -1009,6 +1086,8 @@ void DataAccessCoordinator::wireDataView()
 {
     connect(_dataView->dataAccess(), &DataAccessWidget::addSelectedNodeRequested,
             this, &DataAccessCoordinator::addSelectedToView);
+    connect(_dataView->dataAccess(), &DataAccessWidget::addByNodeIdRequested,
+            this, &DataAccessCoordinator::promptForNodeId);
     connect(_dataView->dataAccess(), &DataAccessWidget::nodeDropRequested,
             this, &DataAccessCoordinator::addNodeById);
     connect(_dataView->dataAccess(), &DataAccessWidget::folderDropRequested,

@@ -1222,6 +1222,22 @@ Select it again.</source>
 <context>
     <name>DataAccessCoordinator</name>
     <message>
+        <source>Add Node</source>
+        <translation>Добавить узел</translation>
+    </message>
+    <message>
+        <source>Variable NodeId (e.g. ns=2;s=Temperature or i=2258)</source>
+        <translation>NodeId переменной (например, ns=2;s=Temperature или i=2258)</translation>
+    </message>
+    <message>
+        <source>Invalid NodeId. Enter a value like ns=2;s=Temperature or i=2258.</source>
+        <translation>Неверный NodeId. Введите, например, ns=2;s=Temperature или i=2258.</translation>
+    </message>
+    <message>
+        <source>Could not find a variable with NodeId %1.</source>
+        <translation>Не удалось найти переменную с NodeId %1.</translation>
+    </message>
+    <message>
         <source>Data History Read Failed</source>
         <translation>Не удалось прочитать историю данных</translation>
     </message>
@@ -1370,6 +1386,10 @@ Select it again.</source>
 </context>
 <context>
     <name>DataAccessWidget</name>
+    <message>
+        <source>Add by NodeId...</source>
+        <translation>Добавить по NodeId...</translation>
+    </message>
     <message>
         <source>Add Node</source>
         <translation>Добавить узел</translation>

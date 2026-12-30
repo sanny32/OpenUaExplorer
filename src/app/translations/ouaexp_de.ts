@@ -1221,6 +1221,22 @@ Wählen Sie ihn erneut aus.</translation>
 <context>
     <name>DataAccessCoordinator</name>
     <message>
+        <source>Add Node</source>
+        <translation>Knoten hinzufügen</translation>
+    </message>
+    <message>
+        <source>Variable NodeId (e.g. ns=2;s=Temperature or i=2258)</source>
+        <translation>NodeId der Variablen (z. B. ns=2;s=Temperature oder i=2258)</translation>
+    </message>
+    <message>
+        <source>Invalid NodeId. Enter a value like ns=2;s=Temperature or i=2258.</source>
+        <translation>Ungültige NodeId. Geben Sie z. B. ns=2;s=Temperature oder i=2258 ein.</translation>
+    </message>
+    <message>
+        <source>Could not find a variable with NodeId %1.</source>
+        <translation>Keine Variable mit der NodeId %1 gefunden.</translation>
+    </message>
+    <message>
         <source>Data History Read Failed</source>
         <translation>Lesen des Datenverlaufs fehlgeschlagen</translation>
     </message>
@@ -1366,6 +1382,10 @@ Wählen Sie ihn erneut aus.</translation>
 </context>
 <context>
     <name>DataAccessWidget</name>
+    <message>
+        <source>Add by NodeId...</source>
+        <translation>Über NodeId hinzufügen...</translation>
+    </message>
     <message>
         <source>Add Node</source>
         <translation>Knoten hinzufügen</translation>

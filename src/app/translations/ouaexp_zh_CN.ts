@@ -1220,6 +1220,22 @@ Select it again.</source>
 <context>
     <name>DataAccessCoordinator</name>
     <message>
+        <source>Add Node</source>
+        <translation>添加节点</translation>
+    </message>
+    <message>
+        <source>Variable NodeId (e.g. ns=2;s=Temperature or i=2258)</source>
+        <translation>变量的 NodeId（例如 ns=2;s=Temperature 或 i=2258）</translation>
+    </message>
+    <message>
+        <source>Invalid NodeId. Enter a value like ns=2;s=Temperature or i=2258.</source>
+        <translation>NodeId 无效。请输入类似 ns=2;s=Temperature 或 i=2258 的值。</translation>
+    </message>
+    <message>
+        <source>Could not find a variable with NodeId %1.</source>
+        <translation>找不到 NodeId 为 %1 的变量。</translation>
+    </message>
+    <message>
         <source>Data History Read Failed</source>
         <translation>读取数据历史失败</translation>
     </message>
@@ -1362,6 +1378,10 @@ Select it again.</source>
 </context>
 <context>
     <name>DataAccessWidget</name>
+    <message>
+        <source>Add by NodeId...</source>
+        <translation>通过 NodeId 添加...</translation>
+    </message>
     <message>
         <source>Add Node</source>
         <translation>添加节点</translation>

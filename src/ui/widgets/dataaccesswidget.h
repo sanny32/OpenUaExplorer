@@ -227,6 +227,11 @@ signals:
     void addSelectedNodeRequested();
 
     ///
+    /// \brief Requests a variable by NodeId independently of the address-space selection.
+    ///
+    void addByNodeIdRequested();
+
+    ///
     /// \brief Emitted when an address-space node is dropped onto Data Access.
     /// \param nodeId Dropped OPC UA node.
     ///

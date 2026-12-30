@@ -202,7 +202,7 @@ void TestDataAccessWidgetPresentation::contextMenuOffersAddOnlyWithoutSelection(
         QVERIFY(!widget.findChild<QAction *>(QStringLiteral("actionShowInAddressSpace")));
         QCOMPARE(menu->actions().first(), action);
         QVERIFY(menu->actions().size() > 1);
-        QVERIFY(!menu->actions().at(1)->isSeparator());
+        QCOMPARE(menu->actions().at(1)->objectName(), QStringLiteral("actionAddByNodeId"));
         action->trigger();
         menu->close();
     });
@@ -230,6 +230,7 @@ void TestDataAccessWidgetPresentation::contextMenuRequestsAddressSpaceReveal()
     view->selectionModel()->select(row,
         QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
     QSignalSpy revealSpy(&widget, &DataAccessWidget::showInAddressSpaceRequested);
+    QSignalSpy manualSpy(&widget, &DataAccessWidget::addByNodeIdRequested);
     QVERIFY(revealSpy.isValid());
 
     QTimer::singleShot(0, &widget, [&widget]() {
@@ -239,6 +240,9 @@ void TestDataAccessWidgetPresentation::contextMenuRequestsAddressSpaceReveal()
         QVERIFY(menu);
         for (QAction *menuAction : menu->actions())
             QVERIFY(menuAction->text() != QStringLiteral("Add Node"));
+        QAction *manual = widget.findChild<QAction *>(QStringLiteral("actionAddByNodeId"));
+        QVERIFY(manual && menu->actions().contains(manual));
+        manual->trigger();
         QVERIFY(action->isEnabled());
         action->trigger();
         menu->close();
@@ -247,6 +251,7 @@ void TestDataAccessWidgetPresentation::contextMenuRequestsAddressSpaceReveal()
                                       Q_ARG(QPoint, view->visualRect(row).center())));
 
     QCOMPARE(revealSpy.count(), 1);
+    QCOMPARE(manualSpy.count(), 1);
     QCOMPARE(revealSpy.takeFirst().at(0).toString(), details.nodeId);
 }
 

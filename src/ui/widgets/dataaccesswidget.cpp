@@ -666,6 +666,7 @@ void DataAccessWidget::updateSelectionActions()
     const int selectedCount = ui->dataView->selectionModel()->selectedRows().size();
     const bool hasSelection = selectedCount > 0 && !_offline;
     ui->addNodeButton->setEnabled(!_offline);
+    ui->actionAddByNodeId->setEnabled(!_offline);
     ui->removeButton->setEnabled(hasSelection);
     if (_removeAction)
         _removeAction->setEnabled(hasSelection);
@@ -691,6 +692,9 @@ bool DataAccessWidget::canWriteSelection() const
 void DataAccessWidget::configureToolbar()
 {
     ui->addNodeButton->setIcon(QStringLiteral("add"));
+    auto *addMenu = new QMenu(ui->addNodeButton);
+    addMenu->addAction(ui->actionAddByNodeId);
+    ui->addNodeButton->setMenu(addMenu);
     ui->removeButton->setIcon(QStringLiteral("remove"));
     ui->readButton->setIcon(QStringLiteral("read"));
     ui->writeButton->setIcon(QStringLiteral("write"));
@@ -702,7 +706,9 @@ void DataAccessWidget::configureToolbar()
     ui->writeButton->setEnabled(false);
     ui->subscribeButton->setEnabled(false);
 
-    connect(ui->addNodeButton, &QPushButton::clicked,
+    connect(ui->actionAddByNodeId, &QAction::triggered,
+            this, &DataAccessWidget::addByNodeIdRequested);
+    connect(ui->addNodeButton, &QToolButton::clicked,
             this, &DataAccessWidget::addSelectedNodeRequested);
     connect(ui->removeButton, &QPushButton::clicked,
             this, &DataAccessWidget::removeSelectedNodes);
@@ -738,9 +744,10 @@ void DataAccessWidget::showDataContextMenu(const QPoint &pos)
             tr("Show in Address Space"), this, &DataAccessWidget::showSelectedNodeInAddressSpace);
         showInAddressSpaceAction->setObjectName(QStringLiteral("actionShowInAddressSpace"));
         showInAddressSpaceAction->setEnabled(selectedDataRows().size() == 1);
-        menu.addSeparator();
     }
 
+    menu.addAction(ui->actionAddByNodeId);
+    menu.addSeparator();
     menu.addAction(_removeAction);
 
     QAction *removeAllAction = menu.addAction(AppIcons::themed(QStringLiteral("remove")), tr("Clear"),

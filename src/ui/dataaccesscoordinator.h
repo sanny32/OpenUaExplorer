@@ -283,6 +283,7 @@ private:
     void onAddToTrendRequested(const OpcUaNodeInfo &node);
     void onSubscribeRequested(const OpcUaNodeInfo &node);
     void onUnsubscribeRequested(const OpcUaNodeInfo &node);
+    void promptForNodeId();
     void addNodeById(const QString &nodeId);
     void addFolderById(const QString &nodeId);
     void endFolderDropWait();
@@ -318,6 +319,7 @@ private:
     OpcUaNodeDetails _selectedNodeDetails;
     DataAccessMonitoringState _monitoringState;
     QSet<QString> _pendingDataAccessNodeIds;
+    QSet<QString> _manualNodeIds;
     QHash<QString, QString> _pendingRestoreSubscriptions;
     QSet<QString> _pendingFolderDropNodeIds;
     QSet<QString> _folderAddNodeIds;

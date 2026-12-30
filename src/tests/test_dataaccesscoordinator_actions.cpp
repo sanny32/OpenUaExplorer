@@ -6,9 +6,33 @@
 /// \brief Tests DataAccessCoordinator action and monitoring state.
 ///
 
+#include <QInputDialog>
+#include <QMenu>
 #include <QTest>
+#include <QToolButton>
 
 #include "test_dataaccesscoordinator_support.h"
+
+namespace {
+
+///
+/// \brief Supplies successive attempts to the modal NodeId prompt, cancelling on exhaustion.
+/// \param attempts Values to submit in order.
+///
+void enterNodeIds(QStringList attempts)
+{
+    auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+    QVERIFY(dialog);
+    if (attempts.isEmpty()) {
+        dialog->reject();
+        return;
+    }
+    dialog->setTextValue(attempts.takeFirst());
+    QTimer::singleShot(0, dialog, [attempts] { enterNodeIds(attempts); });
+    dialog->accept();
+}
+
+} // namespace
 
 ///
 /// \brief Tests the related behavior in an isolated Qt Test executable.
@@ -27,6 +51,10 @@ private slots:
     void monitoringResultTogglesActions();
     void clearRuntimeStateResetsMonitoring();
     void offlineKeepsTheCollectedRows();
+    void manualNodeWithoutSelection();
+    void invalidNodeIdThenCancel();
+    void manualNodeRejected_data();
+    void manualNodeRejected();
 
 private:
     QTemporaryDir _settingsDirectory;
@@ -192,6 +220,85 @@ void TestDataAccessCoordinatorActions::offlineKeepsTheCollectedRows()
     QVERIFY(!harness.dataView.dataAccess()->hasData());
 }
 
+
+///
+/// \brief A corrected string NodeId retains embedded separators and starts monitoring.
+///
+void TestDataAccessCoordinatorActions::manualNodeWithoutSelection()
+{
+    CoordinatorHarness harness;
+    harness.backend.setState(OpcUaConnectionState::Connected);
+    auto *widget = harness.dataView.dataAccess();
+    auto *button = widget->findChild<QToolButton *>(QStringLiteral("addNodeButton"));
+    QVERIFY(button && button->menu());
+    QCOMPARE(button->popupMode(), QToolButton::MenuButtonPopup);
+    auto *action = widget->findChild<QAction *>(QStringLiteral("actionAddByNodeId"));
+    QVERIFY(action && button->menu()->actions().contains(action));
+    const QString id = QStringLiteral("ns=2;s=Line;Temperature");
+    QTimer::singleShot(0, widget, [id] { enterNodeIds({QStringLiteral("invalid"), id}); });
+    action->trigger();
+    QCOMPARE(harness.backend.readNodeIds, QStringList{id});
+    QVERIFY(!widget->hasData());
+
+    OpcUaNodeDetails details;
+    details.nodeId = id;
+    details.nodeClass = OpcUa::Variable;
+    emit harness.backend.nodeDetailsReady(details, QString());
+    QVERIFY(widget->hasData());
+    QCOMPARE(harness.backend.subscribedNodeIds, QStringList{id});
+    QTimer::singleShot(0, widget, [id] { enterNodeIds({id}); });
+    action->trigger();
+    QCOMPARE(harness.backend.readNodeIds, QStringList{id});
+    harness.coordinator->setOffline(true);
+    QVERIFY(!action->isEnabled());
+}
+
+///
+/// \brief Malformed identifiers and cancellation never issue a server read.
+///
+void TestDataAccessCoordinatorActions::invalidNodeIdThenCancel()
+{
+    CoordinatorHarness harness;
+    harness.backend.setState(OpcUaConnectionState::Connected);
+    QTimer::singleShot(0, this, [] {
+        enterNodeIds({QString(), QStringLiteral("ns=65536;s=x"), QStringLiteral("i=4294967296"),
+                      QStringLiteral("g=broken"), QStringLiteral("b=???")});
+    });
+    emit harness.dataView.dataAccess()->addByNodeIdRequested();
+    QVERIFY(harness.backend.readNodeIds.isEmpty());
+}
+
+///
+/// \brief Covers failed reads and successful reads of non-variable nodes.
+///
+void TestDataAccessCoordinatorActions::manualNodeRejected_data()
+{
+    QTest::addColumn<QString>("error");
+    QTest::newRow("object") << QString();
+    QTest::newRow("read failed") << QStringLiteral("Read timed out");
+}
+
+///
+/// \brief A rejected manual entry cannot leave a pending subscription behind.
+///
+void TestDataAccessCoordinatorActions::manualNodeRejected()
+{
+    QFETCH(QString, error);
+    CoordinatorHarness harness;
+    harness.backend.setState(OpcUaConnectionState::Connected);
+    QTimer::singleShot(0, this, [] { enterNodeIds({QStringLiteral("i=85")}); });
+    emit harness.dataView.dataAccess()->addByNodeIdRequested();
+    OpcUaNodeDetails details;
+    details.nodeId = QStringLiteral("ns=0;i=85");
+    QCOMPARE(harness.backend.readNodeIds, QStringList{details.nodeId});
+    details.nodeClass = OpcUa::Object;
+    answerNextDialog(DialogButtonBox::Ok);
+    emit harness.backend.nodeDetailsReady(details, error);
+    details.nodeClass = OpcUa::Variable;
+    emit harness.backend.nodeDetailsReady(details, QString());
+    QVERIFY(!harness.dataView.dataAccess()->hasData());
+    QVERIFY(harness.backend.subscribedNodeIds.isEmpty());
+}
 
 int main(int argc, char *argv[])
 {
