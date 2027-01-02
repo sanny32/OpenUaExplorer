@@ -9,6 +9,8 @@
 #pragma once
 
 #include <QList>
+#include <QMap>
+#include "opcua/pkimanager.h"
 
 #include "dialogs/appbasedialog.h"
 #include "opcua/endpointhistorystore.h"
@@ -110,10 +112,15 @@ private:
     void updateServerTrustState();
     void saveLastEndpointUrl();
     void forgetEndpointUrl(const QString &endpointUrl);
-    void resetDiscovery();
+    void resetDiscovery(bool keepSelection = false);
     void beginEndpointDiscovery();
     void endEndpointDiscovery();
-    void selectGeneratedClientCertificate();
+    void refreshClientIdentities();
+    void changeClientIdentity();
+    void selectClientIdentity(PkiManager::KeyType type, bool localOnly = false);
+    void restoreClientIdentity(const ConnectionProfile &profile);
+    void selectLocalClientCertificate();
+    void selectImportedClientCertificate(const QString &certificate, const QString &key);
     void updateClientCertificate();
     void updateClientCertificateAction();
     void showCertificateDetails(const QByteArray &certificate,
@@ -130,6 +137,8 @@ private:
     QString _lastEnteredEndpointUrl;
     QString _pendingSecurityPolicy;
     int _pendingSecurityMode = -1;
+    PkiManager::KeyType _keyType = PkiManager::KeyType::Rsa;
+    QMap<PkiManager::KeyType, QPair<QString, QString>> _importedIdentities;
     QString _clientCertificateFile;
     QString _privateKeyFile;
     int _selectedSecurityModeValue = 1;

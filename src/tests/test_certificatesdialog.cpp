@@ -8,6 +8,7 @@
 
 #include <QAbstractItemModel>
 #include <QAbstractScrollArea>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QHeaderView>
@@ -33,6 +34,8 @@ class TestCertificatesDialog : public QObject
 
 private slots:
     void showsClientCertificate();
+    void switchingIdentitiesKeepsDialogWidth();
+    void removalTargetsSelectedKeyType();
     void rejectsTrustedCertificateOnAccept();
     void trustStoreTableKeepsLongCellsScrollable();
 };
@@ -92,6 +95,66 @@ void TestCertificatesDialog::showsClientCertificate()
     QCOMPARE(viewKeyButton->cursor().shape(), Qt::PointingHandCursor);
     QVERIFY(viewCertificateButton->sizeHint().height() < importButton->sizeHint().height());
     QVERIFY(viewKeyButton->sizeHint().height() < importButton->sizeHint().height());
+}
+
+///
+/// \brief Loading a certificate into an initially empty panel must not widen the dialog.
+///
+void TestCertificatesDialog::switchingIdentitiesKeepsDialogWidth()
+{
+    using Type = PkiManager::KeyType;
+    PkiManager pki;
+    QVERIFY(pki.removeClientCertificate(nullptr, Type::P384));
+    for (auto type : {Type::Rsa, Type::P256}) {
+        QVERIFY(pki.generateClientCertificate(PkiManager::clientCertificateCommonName(),
+                                              PkiManager::applicationUri(), nullptr, nullptr,
+                                              nullptr, type));
+    }
+
+    CertificatesDialog dialog;
+    auto *types = dialog.findChild<QComboBox *>(QStringLiteral("keyTypeComboBox"));
+    auto *thumbprint = dialog.findChild<QLabel *>(QStringLiteral("thumbprintValue"));
+    QVERIFY(types && thumbprint);
+    types->setCurrentIndex(types->findData(int(Type::P384)));
+    dialog.show();
+    QCoreApplication::processEvents();
+    QVERIFY(thumbprint->text().isEmpty());
+    const int width = dialog.width();
+    for (auto type : {Type::P256, Type::Rsa, Type::P384}) {
+        types->setCurrentIndex(types->findData(int(type)));
+        QCoreApplication::processEvents();
+        QCOMPARE(dialog.width(), width);
+        QCOMPARE(thumbprint->text().isEmpty(), type == Type::P384);
+        QVERIFY(thumbprint->fontMetrics().horizontalAdvance(thumbprint->text())
+                <= thumbprint->contentsRect().width());
+    }
+}
+
+///
+/// \brief Applying a pending removal affects only the selected algorithm.
+///
+void TestCertificatesDialog::removalTargetsSelectedKeyType()
+{
+    QVERIFY(!generateCertificate().isEmpty());
+    PkiManager pki;
+    QString cert, key;
+    QVERIFY(pki.generateClientCertificate(PkiManager::clientCertificateCommonName(),
+                                           PkiManager::applicationUri(), &cert, &key, nullptr,
+                                           PkiManager::KeyType::P384));
+    CertificatesDialog dialog;
+    auto *types = dialog.findChild<QComboBox *>(QStringLiteral("keyTypeComboBox"));
+    auto *file = dialog.findChild<QLabel *>(QStringLiteral("certificateFileValue"));
+    QVERIFY(types && file);
+    QCOMPARE(types->count(), 3);
+    types->setCurrentIndex(types->findData(int(PkiManager::KeyType::P384)));
+    QVERIFY(file->text().endsWith(QStringLiteral("-nistP384.der")));
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "removeClientCertificate"));
+    QVERIFY(!types->isEnabled());
+    QVERIFY(QFile::exists(cert));
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "accept"));
+    QVERIFY(!QFile::exists(cert));
+    QVERIFY(!QFile::exists(key));
+    QVERIFY(pki.clientCertificatePaths(nullptr, nullptr));
 }
 
 ///

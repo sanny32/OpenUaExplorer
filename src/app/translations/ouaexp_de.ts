@@ -1052,6 +1052,14 @@ Wählen Sie ihn erneut aus.</translation>
         <translation>Importiertes Zertifikat</translation>
     </message>
     <message>
+        <source>Select %1 for this endpoint.</source>
+        <translation>Wählen Sie für diesen Endpunkt %1 aus.</translation>
+    </message>
+    <message>
+        <source>Select both a client certificate and its private key.</source>
+        <translation>Wählen Sie ein Clientzertifikat und den zugehörigen privaten Schlüssel aus.</translation>
+    </message>
+    <message>
         <source>Hide password</source>
         <translation>Passwort verbergen</translation>
     </message>

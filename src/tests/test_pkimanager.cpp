@@ -23,6 +23,7 @@ class TestPkiManager : public QObject
 
 private slots:
     void initTestCase();
+    void independentClientIdentities();
     void generatedPrivateKeyIsReadableOnlyByTheOwner();
     void importedPrivateKeyIsReadableOnlyByTheOwner();
     void generatedKeyPairIsRecognizedAsTheClientIdentity();
@@ -153,6 +154,49 @@ void TestPkiManager::generatedKeyPairIsRecognizedAsTheClientIdentity()
     QCOMPARE(existingCertificate, certificateFile);
     QCOMPARE(existingKey, privateKeyFile);
     QCOMPARE(PkiManager::certificateApplicationUri(certificateFile), PkiManager::applicationUri());
+}
+
+///
+/// \brief Keeps RSA and both NIST identities independent across generation, import and removal.
+///
+void TestPkiManager::independentClientIdentities()
+{
+    using Type = PkiManager::KeyType;
+    QCOMPARE(PkiManager::keyTypeForPolicy(QStringLiteral("Basic256Sha256")), Type::Rsa);
+    QCOMPARE(PkiManager::keyTypeForPolicy(QStringLiteral("ECC_nistP256")), Type::P256);
+    QCOMPARE(PkiManager::keyTypeForPolicy(QStringLiteral("ECC_nistP256_ChaChaPoly")), Type::P256);
+    QCOMPARE(PkiManager::keyTypeForPolicy(QStringLiteral("ECC_nistP256_AesGcm")), Type::P256);
+    QCOMPARE(PkiManager::keyTypeForPolicy(QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384")),
+             Type::P384);
+
+    QString error;
+    QString rsa, rsaKey, p256, key256, p384, key384;
+    QVERIFY(generateClientKeyPair(&rsa, &rsaKey));
+    const auto name = PkiManager::clientCertificateCommonName();
+    const auto uri = PkiManager::applicationUri();
+    QVERIFY2(_pki.generateClientCertificate(name, uri, &p256, &key256, &error, Type::P256), qPrintable(error));
+    QVERIFY2(_pki.generateClientCertificate(name, uri, &p384, &key384, &error, Type::P384), qPrintable(error));
+    QVERIFY(_pki.existingClientCertificate(nullptr, nullptr, Type::P256));
+    QVERIFY(_pki.existingClientCertificate(nullptr, nullptr, Type::P384));
+    QVERIFY(PkiManager::validateClientCertificate(rsa, rsaKey, Type::Rsa));
+    QVERIFY(!PkiManager::validateClientCertificate(p256, key256, Type::P384));
+    QVERIFY(!_pki.importClientCertificate(p256, key384, &error, Type::P256));
+    QVERIFY(!error.isEmpty());
+    QVERIFY(!_pki.importClientCertificate(rsa, rsaKey, &error, Type::P256));
+    QVERIFY(PkiManager::validateClientCertificate(p256, key256, Type::P256));
+
+    QTemporaryDir copy;
+    QVERIFY(copy.isValid());
+    const QString cert = copy.filePath(QStringLiteral("client.der"));
+    const QString key = copy.filePath(QStringLiteral("client.pem"));
+    QVERIFY(QFile::copy(p384, cert));
+    QVERIFY(QFile::copy(key384, key));
+    QVERIFY(_pki.removeClientCertificate(&error, Type::P384));
+    QVERIFY(!_pki.clientCertificatePaths(nullptr, nullptr, Type::P384));
+    QVERIFY(_pki.importClientCertificate(cert, key, &error, Type::P384));
+    QVERIFY(PkiManager::validateClientCertificate(p384, key384, Type::P384));
+    QVERIFY(PkiManager::validateClientCertificate(p256, key256, Type::P256));
+    QVERIFY(PkiManager::validateClientCertificate(rsa, rsaKey, Type::Rsa));
 }
 
 QTEST_GUILESS_MAIN(TestPkiManager)

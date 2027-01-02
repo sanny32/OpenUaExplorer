@@ -139,7 +139,7 @@ protected:
 
 private:
     void configureCertificateStore();
-    void ensureClientCertificate();
+    void ensureClientCertificates();
     void applyInitialLanguage();
     void loadTranslatorsFor(AppSettings::Language language);
 

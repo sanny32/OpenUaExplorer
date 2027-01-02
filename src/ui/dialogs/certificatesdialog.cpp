@@ -8,6 +8,7 @@
 
 #include <QAbstractItemView>
 #include <QComboBox>
+#include <QCryptographicHash>
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QFileDialog>
@@ -144,6 +145,11 @@ CertificatesDialog::CertificatesDialog(QWidget *parent)
     , ui(new Ui::CertificatesDialog)
 {
     ui->setupUi(this);
+    ui->keyTypeComboBox->addItem(QStringLiteral("RSA"), int(PkiManager::KeyType::Rsa));
+    ui->keyTypeComboBox->addItem(QStringLiteral("EC P-256"), int(PkiManager::KeyType::P256));
+    ui->keyTypeComboBox->addItem(QStringLiteral("EC P-384"), int(PkiManager::KeyType::P384));
+    connect(ui->keyTypeComboBox, &QComboBox::currentIndexChanged,
+            this, &CertificatesDialog::loadClientCertificate);
     setupButtonBar(ui->contentArea, ui->buttonBar);
 
     const QString captionStyle = QStringLiteral("color: %1;").arg(AppColors::fieldLabel().name());
@@ -153,6 +159,16 @@ CertificatesDialog::CertificatesDialog(QWidget *parent)
     };
     for (QLabel *caption : captions)
         caption->setStyleSheet(captionStyle);
+
+    // Reserve a full SHA-256 thumbprint even when the selected identity is empty.
+    const int bytes = QCryptographicHash::hashLength(QCryptographicHash::Sha256);
+    const QFontMetrics metrics = ui->thumbprintValue->fontMetrics();
+    int width = 0;
+    for (const QChar digit : QStringLiteral("0123456789ABCDEF")) {
+        const QString octet = QString(2, digit);
+        width = qMax(width, metrics.horizontalAdvance((octet + QLatin1Char(':')).repeated(bytes - 1) + octet));
+    }
+    ui->thumbprintValue->setMinimumWidth(width);
 
     const int gridRowHeight = ui->viewCertificateButton->sizeHint().height();
     for (int row = 0; row < ui->clientCertificateGrid->rowCount(); ++row)
@@ -225,6 +241,14 @@ void CertificatesDialog::setupTrustStore()
 }
 
 ///
+/// \brief Selects the PKI slot displayed in the client certificate panel.
+///
+PkiManager::KeyType CertificatesDialog::clientKeyType() const
+{
+    return static_cast<PkiManager::KeyType>(ui->keyTypeComboBox->currentData().toInt());
+}
+
+///
 /// \brief Loads the current client certificate and resets any staged client changes.
 ///
 void CertificatesDialog::loadClientCertificate()
@@ -237,7 +261,7 @@ void CertificatesDialog::loadClientCertificate()
     _clientKeyPath.clear();
     _clientCertificate.clear();
 
-    if (_pki.clientCertificatePaths(&_clientCertificatePath, &_clientKeyPath)) {
+    if (_pki.clientCertificatePaths(&_clientCertificatePath, &_clientKeyPath, clientKeyType())) {
         QFile file(_clientCertificatePath);
         if (file.open(QIODevice::ReadOnly))
             _clientCertificate = file.readAll();
@@ -472,6 +496,7 @@ QString CertificatesDialog::effectiveClientKeyPath() const
 ///
 void CertificatesDialog::refreshClientCertificateView()
 {
+    ui->keyTypeComboBox->setEnabled(_clientOp == ClientNone);
     const QByteArray der = effectiveClientCertificate();
     const bool present = !der.isEmpty();
     const QString certPath = _clientOp == ClientImportReplace
@@ -574,13 +599,12 @@ void CertificatesDialog::chooseAndStageClientCertificate(const QString &title)
         tr("Private Keys (*.pem *.key);;All Files (*)"));
     if (key.isEmpty())
         return;
-    const QByteArray der = readCertificateAsDer(certificate);
-    if (der.isEmpty()) {
-        MessageBoxDialog::warning(this, title,
-                                  tr("The selected file is not a readable certificate."),
-                                  DialogButtonBox::Ok);
+    QString error;
+    if (!PkiManager::validateClientCertificate(certificate, key, clientKeyType(), &error)) {
+        MessageBoxDialog::warning(this, title, error, DialogButtonBox::Ok);
         return;
     }
+    const QByteArray der = readCertificateAsDer(certificate);
     _clientOp = ClientImportReplace;
     _pendingCertificateSource = certificate;
     _pendingKeySource = key;
@@ -655,12 +679,12 @@ bool CertificatesDialog::apply()
     QString error;
 
     if (_clientOp == ClientRemove) {
-        if (!_pki.removeClientCertificate(&error)) {
+        if (!_pki.removeClientCertificate(&error, clientKeyType())) {
             MessageBoxDialog::warning(this, tr("Certificates"), error, DialogButtonBox::Ok);
             return false;
         }
     } else if (_clientOp == ClientImportReplace) {
-        if (!_pki.importClientCertificate(_pendingCertificateSource, _pendingKeySource, &error)) {
+        if (!_pki.importClientCertificate(_pendingCertificateSource, _pendingKeySource, &error, clientKeyType())) {
             MessageBoxDialog::warning(this, tr("Certificates"), error, DialogButtonBox::Ok);
             return false;
         }

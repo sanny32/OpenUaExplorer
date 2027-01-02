@@ -57,6 +57,13 @@
           <number>12</number>
          </property>
          <item>
+          <widget class="QComboBox" name="keyTypeComboBox">
+           <property name="accessibleName">
+            <string>Client key algorithm</string>
+           </property>
+          </widget>
+         </item>
+         <item>
           <layout class="QGridLayout" name="clientCertificateGrid" columnstretch="0,1,0">
            <property name="horizontalSpacing">
             <number>16</number>
@@ -174,6 +181,12 @@
            </item>
            <item row="3" column="1" colspan="2">
             <widget class="QLabel" name="issuerValue">
+             <property name="sizePolicy">
+              <sizepolicy hsizetype="Ignored" vsizetype="Preferred">
+               <horstretch>0</horstretch>
+               <verstretch>0</verstretch>
+              </sizepolicy>
+             </property>
              <property name="text">
               <string />
              </property>

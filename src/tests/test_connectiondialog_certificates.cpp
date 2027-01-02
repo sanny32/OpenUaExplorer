@@ -27,6 +27,9 @@ private slots:
     void cleanup();
     void clientCertificateActionFollowsSelection();
     void clientCertificateSelectorFillsRow();
+    void selectionFollowsEndpointKeyType();
+    void manualIdentitySelection();
+    void restoredEccProfileKeepsItsOwnIdentity();
     void certificateStatusRowsAlignBadgeToRight();
     void serverTrustStateFollowsTrustList();
     void trustIsRefusedForACertificateOutsideItsValidity();
@@ -77,7 +80,8 @@ void TestConnectionDialogCertificates::clientCertificateActionFollowsSelection()
     certificateMode->setCurrentIndex(0);
     QCOMPARE(certificateAction->text(), QStringLiteral("Generate..."));
 
-    certificateMode->setCurrentIndex(1);
+    QCOMPARE(certificateMode->count(), 4);
+    certificateMode->setCurrentIndex(3);
     QCOMPARE(certificateAction->text(), QStringLiteral("Import..."));
 
     PkiManager pki;
@@ -100,7 +104,7 @@ void TestConnectionDialogCertificates::clientCertificateActionFollowsSelection()
     QVERIFY(QFile::exists(profile.privateKeyFile));
     QCOMPARE(certificateMode->currentIndex(), 0);
     QCOMPARE(certificateMode->itemText(0),
-             QStringLiteral("Auto-generated (%1)")
+             QStringLiteral("RSA (%1)")
                  .arg(QFileInfo(profile.clientCertificateFile).fileName()));
     QVERIFY(certificateEdit->text().isEmpty());
     QVERIFY(privateKeyEdit->text().isEmpty());
@@ -115,6 +119,112 @@ void TestConnectionDialogCertificates::clientCertificateActionFollowsSelection()
 
     QVERIFY(QFile::remove(profile.clientCertificateFile));
     QVERIFY(QFile::remove(profile.privateKeyFile));
+}
+
+///
+/// \brief Switching curves must never overwrite or send the previous endpoint's key.
+///
+void TestConnectionDialogCertificates::selectionFollowsEndpointKeyType()
+{
+    using Type = PkiManager::KeyType;
+    PkiManager pki;
+    QString error;
+    QVERIFY(pki.removeClientCertificate(&error, Type::P256));
+    QVERIFY(pki.removeClientCertificate(&error, Type::P384));
+    QString rsa, rsaKey;
+    QVERIFY(pki.generateClientCertificate(PkiManager::clientCertificateCommonName(),
+                                           PkiManager::applicationUri(), &rsa, &rsaKey, &error));
+    ConnectionDialog dialog;
+    auto *endpoints = dialog.findChild<EndpointDiscoveryWidget *>();
+    QVERIFY(endpoints);
+    EndpointInfo legacy = makeDialogEndpoint(QStringLiteral("opc.tcp://localhost:4840"));
+    legacy.securityModeValue = 3;
+    legacy.securityPolicy = QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#Basic256Sha256");
+    EndpointInfo p256 = legacy;
+    p256.securityPolicy = QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256_AesGcm");
+    EndpointInfo p384 = legacy;
+    p384.securityPolicy = QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384");
+    endpoints->setEndpoints({legacy, p256, p384});
+    QVERIFY(endpoints->selectEndpoint(p256.securityPolicy, 3));
+    QVERIFY(dialog.profile().clientCertificateFile.isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "generateClientCertificate"));
+    const auto first = dialog.profile();
+    QVERIFY(PkiManager::validateClientCertificate(first.clientCertificateFile, first.privateKeyFile,
+                                                  Type::P256));
+    QVERIFY(endpoints->selectEndpoint(legacy.securityPolicy, 3));
+    QCOMPARE(dialog.profile().clientCertificateFile, rsa);
+    QCOMPARE(dialog.profile().privateKeyFile, rsaKey);
+    QVERIFY(endpoints->selectEndpoint(p256.securityPolicy, 3));
+    QCOMPARE(dialog.profile().clientCertificateFile, first.clientCertificateFile);
+    QVERIFY(endpoints->selectEndpoint(p384.securityPolicy, 3));
+    QVERIFY(dialog.profile().privateKeyFile.isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "validateAndAccept"));
+    QCOMPARE(dialog.result(), int(QDialog::Accepted));
+    QVERIFY(PkiManager::validateClientCertificate(dialog.profile().clientCertificateFile,
+                                                  dialog.profile().privateKeyFile, Type::P384));
+    QVERIFY(PkiManager::validateClientCertificate(rsa, rsaKey, Type::Rsa));
+}
+
+///
+/// \brief Manual selection controls generation but cannot override the endpoint's key requirements.
+///
+void TestConnectionDialogCertificates::manualIdentitySelection()
+{
+    using Type = PkiManager::KeyType;
+    ConnectionDialog dialog;
+    auto *combo = dialog.findChild<QComboBox *>(QStringLiteral("clientCertificateComboBox"));
+    auto *endpoints = dialog.findChild<EndpointDiscoveryWidget *>();
+    QVERIFY(combo && endpoints);
+    for (auto type : {Type::P256, Type::P384}) {
+        combo->setCurrentIndex(combo->findData(int(type)));
+        QVERIFY(combo->currentText().startsWith(QStringLiteral("EC P-")));
+        QVERIFY(QMetaObject::invokeMethod(&dialog, "handleClientCertificateAction"));
+        const auto profile = dialog.profile();
+        QVERIFY(PkiManager::validateClientCertificate(profile.clientCertificateFile,
+                                                      profile.privateKeyFile, type));
+    }
+    EndpointInfo endpoint = makeDialogEndpoint(QStringLiteral("opc.tcp://localhost:4840"));
+    endpoint.securityModeValue = 3;
+    endpoint.securityPolicy = QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256");
+    endpoints->setEndpoints({endpoint});
+    QCOMPARE(combo->currentData().toInt(), int(Type::P256));
+    const auto expected = dialog.profile();
+    combo->setCurrentIndex(combo->findData(int(Type::P384)));
+    QVERIFY(dialog.profile().clientCertificateFile != expected.clientCertificateFile);
+    answerNextQuestion(DialogButtonBox::Ok);
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "validateAndAccept"));
+    QCOMPARE(dialog.result(), int(QDialog::Rejected));
+    combo->setCurrentIndex(combo->findData(int(Type::P256)));
+    QCOMPARE(dialog.profile().clientCertificateFile, expected.clientCertificateFile);
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "validateAndAccept"));
+    QCOMPARE(dialog.result(), int(QDialog::Accepted));
+}
+
+///
+/// \brief Preserves an explicit certificate when discovery initially selects a different policy.
+///
+void TestConnectionDialogCertificates::restoredEccProfileKeepsItsOwnIdentity()
+{
+    DialogFakeBackend backend;
+    ConnectionDialog dialog;
+    dialog.setBackend(&backend);
+    ConnectionProfile saved;
+    saved.endpointUrl = QStringLiteral("opc.tcp://localhost:4840");
+    saved.securityPolicy = QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384");
+    saved.securityMode = 3;
+    saved.clientCertificateFile = QStringLiteral("custom.der");
+    saved.privateKeyFile = QStringLiteral("custom.pem");
+    dialog.setProfile(saved);
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "discoverEndpoints"));
+    EndpointInfo ecc = makeDialogEndpoint(saved.endpointUrl);
+    ecc.securityPolicy = saved.securityPolicy;
+    ecc.securityModeValue = 3;
+    EndpointInfo rsa = ecc;
+    rsa.securityPolicy = QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#Aes256_Sha256_RsaPss");
+    emit backend.endpointsDiscovered({rsa, ecc}, {});
+    QCOMPARE(dialog.profile().securityPolicy, saved.securityPolicy);
+    QCOMPARE(dialog.profile().clientCertificateFile, saved.clientCertificateFile);
+    QCOMPARE(dialog.profile().privateKeyFile, saved.privateKeyFile);
 }
 
 void TestConnectionDialogCertificates::clientCertificateSelectorFillsRow()

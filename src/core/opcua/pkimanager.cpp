@@ -18,6 +18,7 @@
 
 #include <openssl/bio.h>
 #include <openssl/bn.h>
+#include <openssl/ec.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
@@ -277,7 +278,115 @@ QByteArray readCertificateAsDer(const QString &path)
     return chain.isEmpty() ? QByteArray() : chain.constFirst().toDer();
 }
 
+using KeyType = PkiManager::KeyType;
+
+struct ClientFiles {
+    QString certificate;
+    QString key;
+};
+
+///
+/// \brief Keeps the original RSA filenames compatible with saved profiles.
+///
+ClientFiles clientFiles(const PkiManager::Paths &paths, KeyType type)
+{
+    QString name = Utils::executableBaseName();
+    if (type == KeyType::P256)
+        name += QStringLiteral("-nistP256");
+    else if (type == KeyType::P384)
+        name += QStringLiteral("-nistP384");
+    return {paths.ownCertificates + QLatin1Char('/') + name + QStringLiteral(".der"),
+            paths.ownPrivate + QLatin1Char('/') + name + QStringLiteral(".pem")};
+}
+
+///
+/// \brief Maps the two NIST curves to their OpenSSL identifiers.
+///
+int curveId(KeyType type)
+{
+    return type == KeyType::P384 ? NID_secp384r1 : NID_X9_62_prime256v1;
+}
+
+///
+/// \brief Rejects keys on unrelated curves even when the bit length matches.
+///
+bool matchesType(EVP_PKEY *key, KeyType type)
+{
+    if (!key)
+        return false;
+    if (type == KeyType::Rsa)
+        return EVP_PKEY_base_id(key) == EVP_PKEY_RSA;
+    if (EVP_PKEY_base_id(key) != EVP_PKEY_EC)
+        return false;
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+    char group[80] = {};
+    return EVP_PKEY_get_group_name(key, group, sizeof(group), nullptr) == 1
+        && OBJ_txt2nid(group) == curveId(type);
+#else
+    const EC_GROUP *group = EC_KEY_get0_group(EVP_PKEY_get0_EC_KEY(key));
+    return group && EC_GROUP_get_curve_name(group) == curveId(type);
+#endif
+}
+
+///
+/// \brief Validates the exact bytes that will be stored during import.
+///
+bool validatePair(const QByteArray &der, const QByteArray &pem, KeyType type, QString *error)
+{
+    const auto *data = reinterpret_cast<const unsigned char *>(der.constData());
+    X509 *cert = d2i_X509(nullptr, &data, der.size());
+    if (!cert || !matchesType(X509_get0_pubkey(cert), type)) {
+        X509_free(cert);
+        if (error) {
+            const QString expected = type == KeyType::Rsa ? QStringLiteral("RSA")
+                : type == KeyType::P256 ? QStringLiteral("EC P-256") : QStringLiteral("EC P-384");
+            *error = QObject::tr("Select a readable client certificate with a %1 key.").arg(expected);
+        }
+        return false;
+    }
+
+    BIO *bio = BIO_new_mem_buf(pem.constData(), pem.size());
+    char password[] = "";
+    EVP_PKEY *key = bio ? PEM_read_bio_PrivateKey(bio, nullptr, nullptr, password) : nullptr;
+    BIO_free(bio);
+    const bool matches = key && X509_check_private_key(cert, key) == 1;
+    if (!matches && error)
+        *error = QObject::tr("Select the matching unencrypted PEM private key.");
+    EVP_PKEY_free(key);
+    X509_free(cert);
+    return matches;
+}
+
 } // namespace
+
+///
+/// \brief Selects the application key family for a security policy URI or short name.
+///
+PkiManager::KeyType PkiManager::keyTypeForPolicy(const QString &policy)
+{
+    const QString name = policy.section(QLatin1Char('#'), -1);
+    if (name == QStringLiteral("ECC_nistP384"))
+        return KeyType::P384;
+    if (name == QStringLiteral("ECC_nistP256") || name == QStringLiteral("ECC_nistP256_AesGcm")
+        || name == QStringLiteral("ECC_nistP256_ChaChaPoly"))
+        return KeyType::P256;
+    return KeyType::Rsa;
+}
+
+///
+/// \brief Checks the certificate algorithm, curve and matching unencrypted private key.
+///
+bool PkiManager::validateClientCertificate(const QString &certificateFile, const QString &privateKeyFile,
+                                           KeyType type, QString *error)
+{
+    QFile key(privateKeyFile);
+    if (!key.open(QIODevice::ReadOnly)) {
+        if (error)
+            *error = QObject::tr("The selected private key could not be read.");
+        return false;
+    }
+    return validatePair(readCertificateAsDer(certificateFile), key.readAll(), type, error);
+}
 
 ///
 /// \brief Returns the application URI used in generated certificates.
@@ -384,24 +493,21 @@ bool PkiManager::ensureDirectories(QString *error) const
 /// \brief Reports whether a matching auto-generated client certificate already exists.
 /// \param certificateFile Receives the existing DER certificate path.
 /// \param privateKeyFile Receives the existing PEM private key path.
-/// \return True when the generated key pair exists, has the current application URI and is a
-///         usable end-entity certificate.
+/// \param type Client key family and corresponding PKI storage location.
+/// \return True when the generated key pair exists and has the current application URI.
 ///
 bool PkiManager::existingClientCertificate(QString *certificateFile,
-                                           QString *privateKeyFile) const
+                                           QString *privateKeyFile,
+                                           KeyType type) const
 {
-    const Paths p = paths();
-    const QString fileBaseName = Utils::executableBaseName();
-    const QString certPath = p.ownCertificates + QLatin1Char('/') + fileBaseName
-        + QStringLiteral(".der");
-    const QString keyPath = p.ownPrivate + QLatin1Char('/') + fileBaseName
-        + QStringLiteral(".pem");
-    if (!QFileInfo::exists(certPath) || !QFileInfo::exists(keyPath))
+    QString certPath;
+    QString keyPath;
+    if (!clientCertificatePaths(&certPath, &keyPath, type))
         return false;
 
-    BIO *certificateBio = BIO_new_file(QFile::encodeName(certPath).constData(), "rb");
-    X509 *certificate = certificateBio ? d2i_X509_bio(certificateBio, nullptr) : nullptr;
-    BIO_free(certificateBio);
+    const QByteArray der = readCertificateAsDer(certPath);
+    const auto *data = reinterpret_cast<const unsigned char *>(der.constData());
+    X509 *certificate = d2i_X509(nullptr, &data, der.size());
     if (!certificate)
         return false;
 
@@ -412,7 +518,7 @@ bool PkiManager::existingClientCertificate(QString *certificateFile,
         && certificateIsSelfSigned(certificate)
         && certificateIsApplicationInstance(certificate);
     X509_free(certificate);
-    if (!identityMatches)
+    if (!identityMatches || !validateClientCertificate(certPath, keyPath, type))
         return false;
 
     if (certificateFile)
@@ -429,28 +535,32 @@ bool PkiManager::existingClientCertificate(QString *certificateFile,
 /// \param certificateFile Receives the generated DER certificate path.
 /// \param privateKeyFile Receives the generated PEM private key path.
 /// \param error Receives an error message.
+/// \param type Client key family and corresponding PKI storage location.
 /// \return True when a key pair and self-signed certificate were created.
 ///
 bool PkiManager::generateClientCertificate(const QString &commonName,
                                            const QString &applicationUri,
                                            QString *certificateFile,
                                            QString *privateKeyFile,
-                                           QString *error) const
+                                           QString *error,
+                                           KeyType type) const
 {
     if (!ensureDirectories(error))
         return false;
 
-    EVP_PKEY_CTX *keyContext = EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, nullptr);
+    const bool rsa = type == KeyType::Rsa;
+    EVP_PKEY_CTX *keyContext = EVP_PKEY_CTX_new_id(rsa ? EVP_PKEY_RSA : EVP_PKEY_EC, nullptr);
     EVP_PKEY *key = nullptr;
     X509 *certificate = nullptr;
     bool success = false;
 
     if (!keyContext
         || EVP_PKEY_keygen_init(keyContext) <= 0
-        || EVP_PKEY_CTX_set_rsa_keygen_bits(keyContext, 2048) <= 0
+        || (rsa ? EVP_PKEY_CTX_set_rsa_keygen_bits(keyContext, 2048)
+                : EVP_PKEY_CTX_set_ec_paramgen_curve_nid(keyContext, curveId(type))) <= 0
         || EVP_PKEY_keygen(keyContext, &key) <= 0) {
         if (error) {
-            *error = QObject::tr("OpenSSL could not generate the RSA private key: %1")
+            *error = QObject::tr("OpenSSL could not generate the client private key: %1")
                 .arg(openSslError());
         }
         EVP_PKEY_CTX_free(keyContext);
@@ -495,9 +605,8 @@ bool PkiManager::generateClientCertificate(const QString &commonName,
             && addExtension(
                 certificate, &extensionContext,
                 NID_key_usage,
-                QByteArrayLiteral(
-                    "critical,nonRepudiation,digitalSignature,keyEncipherment,"
-                    "dataEncipherment"))
+                rsa ? QByteArrayLiteral("critical,nonRepudiation,digitalSignature,keyEncipherment,dataEncipherment")
+                    : QByteArrayLiteral("critical,nonRepudiation,digitalSignature,keyAgreement"))
             && addExtension(certificate, &extensionContext,
                             NID_ext_key_usage, QByteArrayLiteral("clientAuth"))
             && addExtension(certificate, &extensionContext, NID_subject_alt_name, san)
@@ -506,23 +615,17 @@ bool PkiManager::generateClientCertificate(const QString &commonName,
             && addExtension(certificate, &extensionContext, NID_authority_key_identifier,
                             QByteArrayLiteral("keyid:always,issuer:always"));
 
-        const Paths p = paths();
-        const QString fileBaseName = Utils::executableBaseName();
-        const QString keyPath = p.ownPrivate + QLatin1Char('/') + fileBaseName
-            + QStringLiteral(".pem");
-        const QString certPath = p.ownCertificates + QLatin1Char('/') + fileBaseName
-            + QStringLiteral(".der");
-        // The key is buffered rather than written straight to its file: a file BIO would
-        // create it with the process umask, leaving the key world-readable until it could
-        // be restricted afterwards.
+        const auto [certPath, keyPath] = clientFiles(paths(), type);
+        // A file BIO would expose the private key under the process umask.
         BIO *keyBio = BIO_new(BIO_s_mem());
-        BIO *certBio = BIO_new_file(QFile::encodeName(certPath).constData(), "wb");
+        BIO *certBio = BIO_new(BIO_s_mem());
         success = certificateInitialized && subjectInitialized && extensionsAdded
             && keyBio && certBio
-            && X509_sign(certificate, key, EVP_sha256()) > 0
+            && X509_sign(certificate, key, type == KeyType::P384 ? EVP_sha384() : EVP_sha256()) > 0
             && PEM_write_bio_PrivateKey(keyBio, key, nullptr, nullptr, 0, nullptr, nullptr) == 1
             && i2d_X509_bio(certBio, certificate) == 1
-            && writePrivateKeyAtomically(keyPath, memoryBioData(keyBio));
+            && writePrivateKeyAtomically(keyPath, memoryBioData(keyBio))
+            && writeFileAtomically(certPath, memoryBioData(certBio));
         BIO_free(keyBio);
         BIO_free(certBio);
 
@@ -654,16 +757,13 @@ bool PkiManager::removeCertificate(const QByteArray &certificate, QString *error
 /// \brief Reports the current client certificate and key files, if both exist.
 /// \param certificateFile Receives the DER certificate path.
 /// \param privateKeyFile Receives the PEM private key path.
+/// \param type Client key family and corresponding PKI storage location.
 /// \return True when both files are present.
 ///
-bool PkiManager::clientCertificatePaths(QString *certificateFile, QString *privateKeyFile) const
+bool PkiManager::clientCertificatePaths(QString *certificateFile, QString *privateKeyFile,
+                                        KeyType type) const
 {
-    const Paths p = paths();
-    const QString fileBaseName = Utils::executableBaseName();
-    const QString certPath = p.ownCertificates + QLatin1Char('/') + fileBaseName
-        + QStringLiteral(".der");
-    const QString keyPath = p.ownPrivate + QLatin1Char('/') + fileBaseName
-        + QStringLiteral(".pem");
+    const auto [certPath, keyPath] = clientFiles(paths(), type);
     if (!QFileInfo::exists(certPath) || !QFileInfo::exists(keyPath))
         return false;
 
@@ -675,15 +775,17 @@ bool PkiManager::clientCertificatePaths(QString *certificateFile, QString *priva
 }
 
 ///
-/// \brief Imports a client certificate and key, replacing any existing pair.
+/// \brief Imports a client certificate and key, replacing the pair for the selected algorithm.
 /// \param certificateSource DER or PEM certificate file to import.
 /// \param privateKeySource PEM private key file to import.
 /// \param error Receives an error message.
+/// \param type Client key family and corresponding PKI storage location.
 /// \return True when the certificate and key were stored as the client identity.
 ///
 bool PkiManager::importClientCertificate(const QString &certificateSource,
                                          const QString &privateKeySource,
-                                         QString *error) const
+                                         QString *error,
+                                         KeyType type) const
 {
     if (!ensureDirectories(error))
         return false;
@@ -702,13 +804,10 @@ bool PkiManager::importClientCertificate(const QString &certificateSource,
         return false;
     }
     const QByteArray key = keyFile.readAll();
+    if (!validatePair(certificate, key, type, error))
+        return false;
 
-    const Paths p = paths();
-    const QString fileBaseName = Utils::executableBaseName();
-    const QString certPath = p.ownCertificates + QLatin1Char('/') + fileBaseName
-        + QStringLiteral(".der");
-    const QString keyPath = p.ownPrivate + QLatin1Char('/') + fileBaseName
-        + QStringLiteral(".pem");
+    const auto [certPath, keyPath] = clientFiles(paths(), type);
     if (!writeFileAtomically(certPath, certificate) || !writePrivateKeyAtomically(keyPath, key)) {
         if (error)
             *error = QObject::tr("Could not store the imported client certificate.");
@@ -720,13 +819,15 @@ bool PkiManager::importClientCertificate(const QString &certificateSource,
 ///
 /// \brief Removes the client certificate and its private key.
 /// \param error Receives an error message.
+/// \param type Client key family and corresponding PKI storage location.
 /// \return True when no client certificate or key remains.
 ///
-bool PkiManager::removeClientCertificate(QString *error) const
+bool PkiManager::removeClientCertificate(QString *error,
+                                         KeyType type) const
 {
     QString certPath;
     QString keyPath;
-    if (!clientCertificatePaths(&certPath, &keyPath))
+    if (!clientCertificatePaths(&certPath, &keyPath, type))
         return true;
 
     const bool removed = QFile::remove(certPath) & QFile::remove(keyPath);

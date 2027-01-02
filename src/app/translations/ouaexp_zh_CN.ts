@@ -1051,6 +1051,14 @@ Select it again.</source>
         <translation>已导入的证书</translation>
     </message>
     <message>
+        <source>Select %1 for this endpoint.</source>
+        <translation>请为此端点选择 %1。</translation>
+    </message>
+    <message>
+        <source>Select both a client certificate and its private key.</source>
+        <translation>请选择客户端证书及其对应的私钥。</translation>
+    </message>
+    <message>
         <source>Hide password</source>
         <translation>隐藏密码</translation>
     </message>

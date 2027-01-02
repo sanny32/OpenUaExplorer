@@ -461,11 +461,9 @@ void TestOpcUaAuthIntegration::eccSecureChannel_data()
 void TestOpcUaAuthIntegration::eccSecureChannel()
 {
     QFETCH(QString, policyName);
-    const QString curve = policyName.section(QLatin1Char('_'), 0, 0);
     const QString url = qEnvironmentVariable("OUAEXP_TEST_ECC_ENDPOINT");
-    const QString dir = qEnvironmentVariable("OUAEXP_TEST_ECC_DIR");
-    if (url.isEmpty() || dir.isEmpty())
-        QSKIP("Set OUAEXP_TEST_ECC_ENDPOINT and OUAEXP_TEST_ECC_DIR with nistP{256,384}.der and .pem files.");
+    if (url.isEmpty())
+        QSKIP("Set OUAEXP_TEST_ECC_ENDPOINT to a server offering the NIST ECC policies.");
 
     QtOpcUaBackend service;
     if (!service.isAvailable())
@@ -486,9 +484,13 @@ void TestOpcUaAuthIntegration::eccSecureChannel()
     if (useRsa) {
         QVERIFY(generateClientCertificate(&profile.clientCertificateFile, &profile.privateKeyFile));
     } else {
-        const QString base = dir + QLatin1Char('/') + curve;
-        profile.clientCertificateFile = base + QStringLiteral(".der");
-        profile.privateKeyFile = base + QStringLiteral(".pem");
+        PkiManager pki;
+        QString error;
+        QVERIFY2(pki.generateClientCertificate(PkiManager::clientCertificateCommonName(),
+                                               PkiManager::applicationUri(),
+                                               &profile.clientCertificateFile, &profile.privateKeyFile,
+                                               &error, PkiManager::keyTypeForPolicy(policy)),
+                 qPrintable(error));
     }
     service.connectToEndpoint(profile, QString(), QString());
     const bool connected = waitForConnectionResult(service, 20000);

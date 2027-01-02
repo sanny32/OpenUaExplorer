@@ -163,10 +163,7 @@ void ConnectionDialog::restoreConnectionFor(const QString &endpointUrl)
                        : qBound(0, authValue, ui->authenticationComboBox->count() - 1));
     ui->usernameEdit->setText(match->username);
 
-    if (match->authentication == ConnectionProfile::Authentication::Certificate) {
-        ui->certificateEdit->setText(match->clientCertificateFile);
-        ui->privateKeyEdit->setText(match->privateKeyFile);
-    }
+    restoreClientIdentity(*match);
 
     // Discovery re-selects the endpoint that was connected last time.
     _pendingSecurityPolicy = match->securityPolicy;
@@ -214,21 +211,14 @@ void ConnectionDialog::setupCertificatePanels()
     ui->clientCertificateWidget->setTitle(tr("Client Certificate"));
     ui->clientCertificateWidget->setEmptyText(tr("No client certificate"));
 
-    ui->clientCertificateComboBox->clear();
-    ui->clientCertificateComboBox->addItem(tr("Auto-generate"));
-    ui->clientCertificateComboBox->addItem(tr("Imported certificate"));
+    refreshClientIdentities();
     ui->clientCertificateComboBox->setSizePolicy(
         QSizePolicy::Expanding, ui->clientCertificateComboBox->sizePolicy().verticalPolicy());
     ui->clientCertificateLayout->setStretch(1, 1);
     ui->clientCertificateLayout->setStretch(2, 0);
     setupServerTrustSection();
 
-    PkiManager pki;
-    if (pki.existingClientCertificate(&_clientCertificateFile, &_privateKeyFile)) {
-        selectGeneratedClientCertificate();
-    }
-    updateClientCertificateAction();
-    updateClientCertificate();
+    selectClientIdentity(PkiManager::KeyType::Rsa);
 }
 
 ///
@@ -331,7 +321,7 @@ void ConnectionDialog::setupConnections()
     });
     connect(ui->clientCertificateComboBox,
             QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &ConnectionDialog::updateClientCertificateAction);
+            this, &ConnectionDialog::changeClientIdentity);
     connect(ui->clientCertificateViewButton, &QPushButton::clicked,
             this, &ConnectionDialog::handleClientCertificateAction);
     connect(ui->clientCertificateWidget, &CertificateSummaryWidget::viewDetailsRequested,
@@ -449,6 +439,9 @@ void ConnectionDialog::setProfile(const ConnectionProfile &profile)
             ? authIndex
             : qBound(0, authValue, ui->authenticationComboBox->count() - 1));
     ui->usernameEdit->setText(profile.username);
+    restoreClientIdentity(profile);
+    _pendingSecurityPolicy = profile.securityPolicy;
+    _pendingSecurityMode = profile.securityMode;
 
     if (profile.sessionTimeoutMs > 0)
         ui->sessionTimeoutSpinBox->setValue(profile.sessionTimeoutMs);
@@ -495,11 +488,14 @@ QString ConnectionDialog::privateKeyPassword() const
 
 ///
 /// \brief Clears stale discovery results (endpoints, server certificate, status) for a new URL.
+/// \param keepSelection Preserve the saved policy and mode while refreshing the endpoint list.
 ///
-void ConnectionDialog::resetDiscovery()
+void ConnectionDialog::resetDiscovery(bool keepSelection)
 {
-    _pendingSecurityPolicy.clear();
-    _pendingSecurityMode = -1;
+    if (!keepSelection) {
+        _pendingSecurityPolicy.clear();
+        _pendingSecurityMode = -1;
+    }
     ui->endpointsWidget->clear();
     ui->serverCertificateWidget->clear();
     ui->statusIconLabel->setIcon(QStringLiteral("disconnected"), QSize(16, 16));
@@ -522,7 +518,7 @@ void ConnectionDialog::discoverEndpoints()
     saveLastEndpointUrl();
     const QString url = ui->discoveryUrlComboBox->currentText();
     const ConnectionProfile settings = profile();
-    resetDiscovery();
+    resetDiscovery(true);
     ui->statusLabel->setText(tr("Discovering endpoints..."));
     beginEndpointDiscovery();
     _service->discoverEndpoints(url, settings.backend, settings.endpointTimeoutMs);
@@ -563,11 +559,9 @@ void ConnectionDialog::findServers()
         ui->discoveryUrlComboBox->setEditText(endpoint.endpointUrl);
     }
     _lastEnteredEndpointUrl = endpoint.endpointUrl;
-    discoverEndpoints();
-
-    // discoverEndpoints() resets the pending selection, so record it afterwards.
     _pendingSecurityPolicy = endpoint.securityPolicy;
     _pendingSecurityMode = endpoint.securityModeValue;
+    discoverEndpoints();
 }
 
 ///
@@ -640,6 +634,9 @@ void ConnectionDialog::updateEndpointSelection()
     const EndpointInfo endpoint = ui->endpointsWidget->currentEndpoint();
     ui->serverCertificateWidget->setCertificate(endpoint.serverCertificate);
     _selectedSecurityModeValue = endpoint.securityModeValue;
+    const auto type = PkiManager::keyTypeForPolicy(endpoint.securityPolicy);
+    if (_keyType != type)
+        selectClientIdentity(type);
     // The list is rebuilt from the tokens this endpoint advertises, so the choice is carried
     // over by what it means, not by where it sat: the offered methods differ per endpoint.
     const int previousAuthentication = currentAuthentication();
@@ -801,11 +798,107 @@ void ConnectionDialog::chooseClientCertificate()
         tr("Private Keys (*.pem *.key);;All Files (*)"));
     if (key.isEmpty())
         return;
+    QString error;
+    if (!PkiManager::validateClientCertificate(certificate, key, _keyType, &error)) {
+        MessageBoxDialog::warning(this, tr("Client Certificate"), error, DialogButtonBox::Ok);
+        return;
+    }
+    _importedIdentities.insert(_keyType, {certificate, key});
+    selectImportedClientCertificate(certificate, key);
+}
+
+///
+/// \brief Restores a saved identity without substituting it for other key families.
+///
+void ConnectionDialog::restoreClientIdentity(const ConnectionProfile &profile)
+{
+    const auto type = PkiManager::keyTypeForPolicy(profile.securityPolicy);
+    _importedIdentities.clear();
+    if (!profile.clientCertificateFile.isEmpty() && !profile.privateKeyFile.isEmpty())
+        _importedIdentities.insert(type, {profile.clientCertificateFile, profile.privateKeyFile});
+    selectClientIdentity(type);
+}
+
+///
+/// \brief Lists local identities even before endpoint discovery or first generation.
+///
+void ConnectionDialog::refreshClientIdentities()
+{
+    auto *combo = ui->clientCertificateComboBox;
+    const QSignalBlocker blocker(combo);
+    combo->clear();
+    using Type = PkiManager::KeyType;
+    const QPair<Type, QString> choices[] = {
+        {Type::Rsa, QStringLiteral("RSA")},
+        {Type::P256, QStringLiteral("EC P-256")},
+        {Type::P384, QStringLiteral("EC P-384")},
+    };
+    PkiManager pki;
+    for (const auto &[type, name] : choices) {
+        QString path;
+        QString label = name;
+        if (pki.clientCertificatePaths(&path, nullptr, type))
+            label += QStringLiteral(" (%1)").arg(QFileInfo(path).fileName());
+        combo->addItem(label, int(type));
+    }
+    combo->addItem(tr("Imported certificate"));
+}
+
+///
+/// \brief A manual choice of a local identity takes precedence over a saved external file.
+///
+void ConnectionDialog::changeClientIdentity()
+{
+    const auto data = ui->clientCertificateComboBox->currentData();
+    if (data.isValid()) {
+        selectClientIdentity(static_cast<PkiManager::KeyType>(data.toInt()), true);
+        return;
+    }
+    if (ui->endpointsWidget->hasSelection())
+        _keyType = PkiManager::keyTypeForPolicy(ui->endpointsWidget->currentEndpoint().securityPolicy);
+    const auto files = _importedIdentities.value(_keyType);
+    selectImportedClientCertificate(files.first, files.second);
+}
+
+///
+/// \brief Uses a saved identity for automatic selection or the local PKI for manual selection.
+///
+void ConnectionDialog::selectClientIdentity(PkiManager::KeyType type, bool localOnly)
+{
+    _keyType = type;
+    ui->privateKeyPasswordEdit->clear();
+    auto *combo = ui->clientCertificateComboBox;
+    combo->setItemText(combo->count() - 1, tr("Imported certificate"));
+    const auto files = _importedIdentities.value(type);
+    QString cert, key;
+    PkiManager().clientCertificatePaths(&cert, &key, type);
+    if (!localOnly && !files.first.isEmpty() && files != qMakePair(cert, key)) {
+        selectImportedClientCertificate(files.first, files.second);
+        return;
+    }
+    _clientCertificateFile = cert;
+    _privateKeyFile = key;
+    selectLocalClientCertificate();
+}
+
+///
+/// \brief Keeps an explicitly selected pair available when switching endpoints.
+///
+void ConnectionDialog::selectImportedClientCertificate(const QString &certificate, const QString &key)
+{
+    const QSignalBlocker certBlocker(ui->certificateEdit);
+    const QSignalBlocker keyBlocker(ui->privateKeyEdit);
+    ui->certificateEdit->setText(certificate);
+    ui->privateKeyEdit->setText(key);
     _clientCertificateFile = certificate;
     _privateKeyFile = key;
     ui->privateKeyPasswordEdit->clear();
-    ui->clientCertificateComboBox->setCurrentIndex(1);
-    ui->clientCertificateComboBox->setItemText(1, QFileInfo(certificate).fileName());
+    auto *combo = ui->clientCertificateComboBox;
+    const QSignalBlocker blocker(combo);
+    combo->setCurrentIndex(combo->count() - 1);
+    combo->setItemText(combo->currentIndex(), certificate.isEmpty()
+        ? tr("Imported certificate") : QFileInfo(certificate).fileName());
+    updateClientCertificateAction();
     updateClientCertificate();
 }
 
@@ -846,12 +939,14 @@ void ConnectionDialog::generateClientCertificate()
     if (!pki.generateClientCertificate(
             PkiManager::clientCertificateCommonName(),
             PkiManager::applicationUri(),
-            &_clientCertificateFile, &_privateKeyFile, &error)) {
+            &_clientCertificateFile, &_privateKeyFile, &error, _keyType)) {
         MessageBoxDialog::critical(this, tr("Certificate Generation Failed"), error);
         return;
     }
+    _importedIdentities.remove(_keyType);
     ui->privateKeyPasswordEdit->clear();
-    selectGeneratedClientCertificate();
+    refreshClientIdentities();
+    selectLocalClientCertificate();
 }
 
 ///
@@ -859,7 +954,7 @@ void ConnectionDialog::generateClientCertificate()
 ///
 void ConnectionDialog::handleClientCertificateAction()
 {
-    if (ui->clientCertificateComboBox->currentIndex() == 0)
+    if (ui->clientCertificateComboBox->currentData().isValid())
         generateClientCertificate();
     else
         chooseClientCertificate();
@@ -925,7 +1020,11 @@ void ConnectionDialog::toggleServerCertificateTrust()
 void ConnectionDialog::manageTrustList()
 {
     CertificatesDialog dialog(this);
-    dialog.exec();
+    if (dialog.exec() == QDialog::Accepted) {
+        const bool local = ui->clientCertificateComboBox->currentData().isValid();
+        refreshClientIdentities();
+        selectClientIdentity(_keyType, local);
+    }
     updateServerTrustState();
 }
 
@@ -940,8 +1039,23 @@ void ConnectionDialog::validateAndAccept()
         return;
     }
     const ConnectionProfile selectedProfile = profile();
+    const auto requiredType = PkiManager::keyTypeForPolicy(selectedProfile.securityPolicy);
+    if (selectedProfile.securityMode > 1 && requiredType != _keyType) {
+        const auto *combo = ui->clientCertificateComboBox;
+        MessageBoxDialog::warning(this, tr("Client Certificate"),
+                                  tr("Select %1 for this endpoint.").arg(combo->itemText(combo->findData(int(requiredType)))),
+                                  DialogButtonBox::Ok);
+        return;
+    }
     if (ConnectionProfileValidator::validate(selectedProfile)
         == ConnectionProfileValidator::Error::MissingClientCertificate) {
+        if (!_clientCertificateFile.isEmpty() || !_privateKeyFile.isEmpty()
+            || !ui->clientCertificateComboBox->currentData().isValid()) {
+            MessageBoxDialog::warning(this, tr("Client Certificate"),
+                                      tr("Select both a client certificate and its private key."),
+                                      DialogButtonBox::Ok);
+            return;
+        }
         generateClientCertificate();
         if (_clientCertificateFile.isEmpty() || _privateKeyFile.isEmpty())
             return;
@@ -951,6 +1065,12 @@ void ConnectionDialog::validateAndAccept()
         MessageBoxDialog::warning(this, tr("Missing Username"),
                                   tr("Enter a username for this endpoint."),
                                   DialogButtonBox::Ok);
+        return;
+    }
+    QString error;
+    if (_secureChannel && !PkiManager::validateClientCertificate(
+            _clientCertificateFile, _privateKeyFile, _keyType, &error)) {
+        MessageBoxDialog::warning(this, tr("Client Certificate"), error, DialogButtonBox::Ok);
         return;
     }
     saveSessionDefaults();
@@ -986,13 +1106,17 @@ void ConnectionDialog::forgetEndpointUrl(const QString &endpointUrl)
 }
 
 ///
-/// \brief Selects the generated client certificate and mirrors its paths into the dialog.
+/// \brief Clears external file fields when switching to a local identity.
 ///
-void ConnectionDialog::selectGeneratedClientCertificate()
+void ConnectionDialog::selectLocalClientCertificate()
 {
-    ui->clientCertificateComboBox->setItemText(
-        0, tr("Auto-generated (%1)").arg(QFileInfo(_clientCertificateFile).fileName()));
-    ui->clientCertificateComboBox->setCurrentIndex(0);
+    const QSignalBlocker certBlocker(ui->certificateEdit);
+    const QSignalBlocker keyBlocker(ui->privateKeyEdit);
+    ui->certificateEdit->clear();
+    ui->privateKeyEdit->clear();
+    auto *combo = ui->clientCertificateComboBox;
+    const QSignalBlocker blocker(combo);
+    combo->setCurrentIndex(combo->findData(int(_keyType)));
     updateClientCertificateAction();
     updateClientCertificate();
 }
@@ -1022,7 +1146,7 @@ void ConnectionDialog::updateClientCertificate()
 void ConnectionDialog::updateClientCertificateAction()
 {
     ui->clientCertificateViewButton->setText(
-        ui->clientCertificateComboBox->currentIndex() == 0 ? tr("Generate...") : tr("Import..."));
+        ui->clientCertificateComboBox->currentData().isValid() ? tr("Generate...") : tr("Import..."));
 }
 
 ///

@@ -67,6 +67,7 @@ private slots:
 private:
     bool apply();
     void setupTrustStore();
+    PkiManager::KeyType clientKeyType() const;
     void loadClientCertificate();
     void loadTrustStore();
     void refreshClientCertificateView();

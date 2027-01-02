@@ -1053,6 +1053,14 @@ Select it again.</source>
         <translation>Импортированный сертификат</translation>
     </message>
     <message>
+        <source>Select %1 for this endpoint.</source>
+        <translation>Для этой точки подключения выберите %1.</translation>
+    </message>
+    <message>
+        <source>Select both a client certificate and its private key.</source>
+        <translation>Выберите клиентский сертификат и соответствующий ему закрытый ключ.</translation>
+    </message>
+    <message>
         <source>Hide password</source>
         <translation>Скрыть пароль</translation>
     </message>

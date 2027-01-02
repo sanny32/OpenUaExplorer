@@ -42,7 +42,7 @@ private slots:
 };
 
 ///
-/// \brief Verifies Application creates the executable-named client key pair on startup.
+/// \brief Verifies startup provisions both NIST curves while retaining the legacy RSA filenames.
 ///
 void TestApplication::startupGeneratesClientCertificate()
 {
@@ -55,6 +55,9 @@ void TestApplication::startupGeneratesClientCertificate()
         QFileInfo(QCoreApplication::applicationFilePath()).completeBaseName();
     QCOMPARE(QFileInfo(certificateFile).completeBaseName(), executableBaseName);
     QCOMPARE(QFileInfo(privateKeyFile).completeBaseName(), executableBaseName);
+
+    for (auto type : {PkiManager::KeyType::P256, PkiManager::KeyType::P384})
+        QVERIFY(pki.existingClientCertificate(nullptr, nullptr, type));
 }
 
 ///
@@ -186,17 +189,18 @@ void TestApplication::sessionArgumentsRejectAmbiguity()
 namespace {
 
 ///
-/// \brief Removes the executable-named generated certificate before Application starts.
+/// \brief Starts the test without any of the three client identities.
 /// \param executablePath Path used to derive the executable file base.
 ///
 void removeStartupCertificate(const QString &executablePath)
 {
     const QString executableBaseName = QFileInfo(executablePath).completeBaseName();
     const PkiManager::Paths paths = PkiManager().paths();
-    QFile::remove(paths.ownCertificates + QLatin1Char('/') + executableBaseName
-                  + QStringLiteral(".der"));
-    QFile::remove(paths.ownPrivate + QLatin1Char('/') + executableBaseName
-                  + QStringLiteral(".pem"));
+    for (const auto &suffix : {QString(), QStringLiteral("-nistP256"), QStringLiteral("-nistP384")}) {
+        const QString base = QLatin1Char('/') + executableBaseName + suffix;
+        QFile::remove(paths.ownCertificates + base + QStringLiteral(".der"));
+        QFile::remove(paths.ownPrivate + base + QStringLiteral(".pem"));
+    }
 }
 
 }

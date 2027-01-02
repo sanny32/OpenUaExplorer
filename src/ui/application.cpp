@@ -53,7 +53,7 @@ Application::Application(int &argc, char **argv)
     setStyle(new AppStyle(this));
 #endif
     _theme.applyInitialScheme();
-    ensureClientCertificate();
+    ensureClientCertificates();
 
 }
 
@@ -325,25 +325,23 @@ void Application::configureCertificateStore()
 #endif
 
 ///
-/// \brief Generates the application client certificate when the auto-generated pair is absent.
+/// \brief Creates missing RSA and ECC identities without replacing imported pairs.
 ///
-void Application::ensureClientCertificate()
+void Application::ensureClientCertificates()
 {
     PkiManager pki;
-    QString certificateFile;
-    QString privateKeyFile;
-    if (pki.existingClientCertificate(&certificateFile, &privateKeyFile))
-        return;
+    using KeyType = PkiManager::KeyType;
+    for (auto type : {KeyType::Rsa, KeyType::P256, KeyType::P384}) {
+        if (pki.clientCertificatePaths(nullptr, nullptr, type))
+            continue;
 
-    QString error;
-    if (!pki.generateClientCertificate(
-            PkiManager::clientCertificateCommonName(),
-            PkiManager::applicationUri(),
-            &certificateFile,
-            &privateKeyFile,
-            &error)) {
-        qCWarning(lcApp).noquote()
-            << tr("Could not generate the client certificate: %1").arg(error);
+        QString error;
+        if (!pki.generateClientCertificate(PkiManager::clientCertificateCommonName(),
+                                           PkiManager::applicationUri(), nullptr, nullptr,
+                                           &error, type)) {
+            qCWarning(lcApp).noquote()
+                << tr("Could not generate the client certificate: %1").arg(error);
+        }
     }
 }
 

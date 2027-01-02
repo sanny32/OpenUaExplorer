@@ -18,6 +18,20 @@
 class PkiManager
 {
 public:
+    /// \brief Client key families supported by the open62541 backend.
+    enum class KeyType { Rsa, P256, P384 };
+
+    ///
+    /// \brief Selects the application key family for a security policy URI or short name.
+    ///
+    static KeyType keyTypeForPolicy(const QString &policy);
+
+    ///
+    /// \brief Checks the certificate algorithm, curve and matching unencrypted private key.
+    ///
+    static bool validateClientCertificate(const QString &certificateFile, const QString &privateKeyFile,
+                                          KeyType type, QString *error = nullptr);
+
     ///
     /// \brief Trust-store category a certificate belongs to.
     ///
@@ -96,10 +110,12 @@ public:
     /// \brief Reports whether a matching auto-generated client certificate already exists.
     /// \param certificateFile Receives the existing DER certificate path.
     /// \param privateKeyFile Receives the existing PEM private key path.
+    /// \param type Client key family and corresponding PKI storage location.
     /// \return True when the generated key pair exists and has the current application URI.
     ///
     bool existingClientCertificate(QString *certificateFile,
-                                   QString *privateKeyFile) const;
+                                   QString *privateKeyFile,
+                                   KeyType type = KeyType::Rsa) const;
 
     ///
     /// \brief Generates a self-signed client key pair and certificate.
@@ -108,13 +124,15 @@ public:
     /// \param certificateFile Receives the generated DER certificate path.
     /// \param privateKeyFile Receives the generated PEM private key path.
     /// \param error Receives an error message.
+    /// \param type Client key family and corresponding PKI storage location.
     /// \return True when a key pair and self-signed certificate were created.
     ///
     bool generateClientCertificate(const QString &commonName,
                                    const QString &applicationUri,
                                    QString *certificateFile,
                                    QString *privateKeyFile,
-                                   QString *error = nullptr) const;
+                                   QString *error = nullptr,
+                                   KeyType type = KeyType::Rsa) const;
 
     ///
     /// \brief Stores a server certificate in the trust list.
@@ -160,25 +178,31 @@ public:
     /// \brief Reports the current client certificate and key files, if both exist.
     /// \param certificateFile Receives the DER certificate path.
     /// \param privateKeyFile Receives the PEM private key path.
+    /// \param type Client key family and corresponding PKI storage location.
     /// \return True when both files are present.
     ///
-    bool clientCertificatePaths(QString *certificateFile, QString *privateKeyFile) const;
+    bool clientCertificatePaths(QString *certificateFile, QString *privateKeyFile,
+                                KeyType type = KeyType::Rsa) const;
 
     ///
-    /// \brief Imports a client certificate and key, replacing any existing pair.
+    /// \brief Imports a client certificate and key, replacing the pair for the selected algorithm.
     /// \param certificateSource DER or PEM certificate file to import.
     /// \param privateKeySource PEM private key file to import.
     /// \param error Receives an error message.
+    /// \param type Client key family and corresponding PKI storage location.
     /// \return True when the certificate and key were stored as the client identity.
     ///
     bool importClientCertificate(const QString &certificateSource,
                                  const QString &privateKeySource,
-                                 QString *error = nullptr) const;
+                                 QString *error = nullptr,
+                                 KeyType type = KeyType::Rsa) const;
 
     ///
     /// \brief Removes the client certificate and its private key.
     /// \param error Receives an error message.
+    /// \param type Client key family and corresponding PKI storage location.
     /// \return True when no client certificate or key remains.
     ///
-    bool removeClientCertificate(QString *error = nullptr) const;
+    bool removeClientCertificate(QString *error = nullptr,
+                                 KeyType type = KeyType::Rsa) const;
 };
