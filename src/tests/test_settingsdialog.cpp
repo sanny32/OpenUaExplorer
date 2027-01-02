@@ -44,6 +44,7 @@ private slots:
     void themeCardsSelectOneMode();
     void applyPersistsWithoutClosing();
     void timestampModeComboPersists();
+    void settingsGroupsHaveSymmetricMargins();
     void categoryListSelectsPages();
     void restoreLastSessionCheckPersists();
     void reconnectSettingsPersistAndGateTheInterval();
@@ -216,6 +217,20 @@ void TestSettingsDialog::timestampModeComboPersists()
 
     QCOMPARE(AppSettings().timestampMode(), AppSettings::TimestampMode::LocalTime);
     QCOMPARE(dialog.result(), 0);
+}
+
+///
+/// \brief Settings groups on every page have equal padding above and below their controls.
+///
+void TestSettingsDialog::settingsGroupsHaveSymmetricMargins()
+{
+    SettingsDialog dialog;
+    const auto groups = dialog.findChildren<QGroupBox *>();
+    QVERIFY(!groups.isEmpty());
+    for (auto *group : groups) {
+        const auto margins = group->layout()->contentsMargins();
+        QVERIFY2(margins.top() == margins.bottom(), qPrintable(group->objectName()));
+    }
 }
 
 ///

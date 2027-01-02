@@ -31,6 +31,7 @@
 #include "style/qlementineappstyle.h"
 #include "widgets/elidedlabel.h"
 #include "widgets/themedtoolbutton.h"
+#include "widgets/tableview.h"
 #include "widgets/treeview.h"
 
 ///
@@ -41,6 +42,8 @@ class TestAppStyle : public QObject
     Q_OBJECT
 
 private slots:
+    void headerSeparators_data();
+    void headerSeparators();
     void macSplitButtonSharesOneBezel();
     void mutedLabelSurvivesPolish();
     void centeredCellsKeepTheModelForeground();
@@ -437,6 +440,66 @@ void TestAppStyle::autoRaiseToolButtonsHaveNoMacBezel()
 }
 
 #endif // HAVE_QLEMENTINE_APP_STYLE
+
+///
+/// \brief Exercises both Qlementine styles at standard and Retina pixel densities.
+///
+void TestAppStyle::headerSeparators_data()
+{
+    QTest::addColumn<bool>("mac");
+    QTest::addColumn<int>("scale");
+    QTest::newRow("mac") << true << 1;
+    QTest::newRow("mac-retina") << true << 2;
+    QTest::newRow("qlementine") << false << 1;
+    QTest::newRow("qlementine-retina") << false << 2;
+}
+
+///
+/// \brief Adjacent sections share one border even after hiding and moving columns.
+///
+void TestAppStyle::headerSeparators()
+{
+#if defined(HAVE_QLEMENTINE_APP_STYLE)
+    QFETCH(bool, mac);
+    QFETCH(int, scale);
+    MacAppStyle macStyle;
+    QlementineAppStyle regularStyle;
+    QStandardItemModel model(1, 4);
+    TableView table;
+    table.setModel(&model);
+    table.verticalHeader()->hide();
+    auto *header = table.horizontalHeader();
+    header->setStyle(mac ? &macStyle : &regularStyle);
+    header->setDefaultSectionSize(80);
+    table.resize(400, 120);
+    table.show();
+    QCoreApplication::processEvents();
+
+    for (bool rearranged : {false, true}) {
+        if (rearranged) {
+            header->hideSection(0);
+            header->moveSection(3, 1);
+        }
+        auto *viewport = header->viewport();
+        QImage image(viewport->size() * scale, QImage::Format_ARGB32_Premultiplied);
+        image.setDevicePixelRatio(scale);
+        image.fill(Qt::transparent);
+        viewport->render(&image);
+        const int y = image.height() / 2;
+        for (int section : {1, 2}) {
+            const int x = header->sectionViewportPosition(section) * scale;
+            QVERIFY(x >= 5 * scale && x + 3 * scale < image.width());
+            const auto background = image.pixel(x - 5 * scale, y);
+            int width = 0;
+            for (int dx = -3 * scale; dx < 3 * scale; ++dx)
+                width += image.pixel(x + dx, y) != background;
+            QCOMPARE(width, scale);
+        }
+    }
+#else
+    QSKIP("Built without the Qlementine application style.");
+#endif
+}
 
 ///
 /// \brief The menu arrow shares both the fill and outer border of the main action.

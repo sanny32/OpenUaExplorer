@@ -257,17 +257,15 @@ void HeaderView::paintSection(QPainter *painter, const QRect &rect, int logicalI
 
     QStyleOptionHeader option;
     initStyleOption(&option);
+    initStyleOptionForIndex(&option, logicalIndex);
     option.rect = rect;
-    option.section = logicalIndex;
+    const QString text = option.text;
     option.text.clear();
 
     painter->save();
     style()->drawControl(QStyle::CE_Header, &option, painter, this);
     painter->restore();
 
-    const QString text = model()
-        ? model()->headerData(logicalIndex, orientation(), Qt::DisplayRole).toString()
-        : QString();
     if (text.isEmpty())
         return;
 

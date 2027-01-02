@@ -125,9 +125,6 @@
             <string>Session</string>
            </property>
            <layout class="QHBoxLayout" name="sessionGroupLayout">
-            <property name="bottomMargin">
-             <number>8</number>
-            </property>
             <item>
              <widget class="QCheckBox" name="restoreLastSessionCheck">
               <property name="text">
@@ -157,9 +154,6 @@
             <string>Connection</string>
            </property>
            <layout class="QHBoxLayout" name="connectionGroupLayout">
-            <property name="bottomMargin">
-             <number>8</number>
-            </property>
             <item>
              <widget class="QCheckBox" name="reconnectCheck">
               <property name="text">
@@ -225,9 +219,6 @@
             <string>Layout</string>
            </property>
            <layout class="QHBoxLayout" name="layoutGroupLayout">
-            <property name="bottomMargin">
-             <number>8</number>
-            </property>
             <item>
              <widget class="QLabel" name="layoutDescriptionLabel">
               <property name="sizePolicy">
@@ -301,9 +292,6 @@
             <string>Timestamps</string>
            </property>
            <layout class="QHBoxLayout" name="timestampGroupLayout">
-            <property name="bottomMargin">
-             <number>8</number>
-            </property>
             <item>
              <widget class="QLabel" name="timestampModeLabel">
               <property name="text">
@@ -347,9 +335,6 @@
             <string>Data View</string>
            </property>
            <layout class="QVBoxLayout" name="dataViewGroupLayout">
-            <property name="bottomMargin">
-             <number>8</number>
-            </property>
             <item>
              <widget class="QCheckBox" name="highlightChangesCheck">
               <property name="toolTip">
@@ -511,9 +496,6 @@
             <property name="spacing">
              <number>8</number>
             </property>
-            <property name="bottomMargin">
-             <number>8</number>
-            </property>
             <item>
              <layout class="QHBoxLayout" name="themeCardsLayout">
               <property name="spacing">
@@ -573,9 +555,6 @@
             <string>Language</string>
            </property>
            <layout class="QHBoxLayout" name="languageGroupLayout">
-            <property name="bottomMargin">
-             <number>8</number>
-            </property>
             <item>
              <widget class="QLabel" name="languageLabel">
               <property name="text">
@@ -647,9 +626,6 @@
            </property>
            <layout class="QVBoxLayout" name="loggingSectionLayout">
             <property name="spacing">
-             <number>8</number>
-            </property>
-            <property name="bottomMargin">
              <number>8</number>
             </property>
             <item>
