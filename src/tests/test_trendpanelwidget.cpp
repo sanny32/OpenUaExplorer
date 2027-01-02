@@ -317,6 +317,7 @@ private slots:
     void wheelLeavesLiveChartUntouched();
     void fitIsHiddenWhileLive();
     void fitContextActionFollowsMode();
+    void removeContextActionPreservesSeriesSwatchColor();
     void wheelZoomsHistoryTimeWindow();
     void controlWheelZoomsValueAxis();
     void wheelInHistoryModeRereadsZoomedRange();
@@ -1130,6 +1131,47 @@ void TestTrendPanelWidget::contextMenuRenameOpensEditor()
     QVERIFY(editor);
     QTRY_VERIFY(editor->isVisible());
     QCOMPARE(editor->text(), QStringLiteral("Trend 1"));
+}
+
+///
+/// \brief Per-series Remove entries disable icon recolouring so the series swatch keeps its colour.
+///
+void TestTrendPanelWidget::removeContextActionPreservesSeriesSwatchColor()
+{
+    TrendPanelWidget panel;
+    panel.addNode(QString::fromLatin1(kNodeId), QStringLiteral("FloatValue"));
+    panel.resize(800, 600);
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+
+    auto *view = panel.findChild<QChartView *>();
+    QVERIFY(view);
+    QVERIFY(waitForPlotArea(view));
+
+    bool foundRemoveAction = false;
+    bool noRecolor = false;
+    bool hasIcon = false;
+    QTimer::singleShot(0, qApp, [&]() {
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (!menu)
+            return;
+        for (QAction *action : menu->actions()) {
+            if (action->text() == QStringLiteral("Remove FloatValue")) {
+                foundRemoveAction = true;
+                noRecolor = action->property("qlementineNoRecolor").toBool();
+                hasIcon = !action->icon().isNull();
+            }
+        }
+        menu->close();
+    });
+
+    const QPoint pos = view->viewport()->rect().center();
+    QContextMenuEvent event(QContextMenuEvent::Mouse, pos, view->viewport()->mapToGlobal(pos));
+    QCoreApplication::sendEvent(view->viewport(), &event);
+
+    QVERIFY(foundRemoveAction);
+    QVERIFY(hasIcon);
+    QVERIFY(noRecolor);
 }
 
 ///

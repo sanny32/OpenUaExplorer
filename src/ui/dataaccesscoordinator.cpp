@@ -166,7 +166,7 @@ void DataAccessCoordinator::subscribeSelected()
     _dataView->addNode(_selectedNodeDetails);
     _monitoringState.beginRequest(_selectedNodeDetails.nodeId);
     updateMonitoringActions();
-    _dataAccess->subscribe(_selectedNodeDetails.nodeId);
+    _dataAccess->subscribeFor(_dataView->dataAccess(), _selectedNodeDetails.nodeId);
 }
 
 ///
@@ -178,9 +178,7 @@ void DataAccessCoordinator::unsubscribeSelected()
         || !_monitoringState.isSubscribed(_selectedNodeDetails.nodeId)) {
         return;
     }
-    _monitoringState.beginRequest(_selectedNodeDetails.nodeId);
-    updateMonitoringActions();
-    _dataAccess->unsubscribe(_selectedNodeDetails.nodeId);
+    cancelDataAccessSubscription(_selectedNodeDetails.nodeId);
 }
 
 ///
@@ -336,6 +334,7 @@ void DataAccessCoordinator::clearRuntimeState()
 {
     _dataView->clearRuntimeData();
     _trendPanel->clearRuntimeData();
+    _dataAccess->clearSubscriptions();
     _monitoringState.clear();
     _pendingDataAccessNodeIds.clear();
     _manualNodeIds.clear();
@@ -360,6 +359,7 @@ void DataAccessCoordinator::setOffline(bool offline)
     if (!offline)
         return;
 
+    _dataAccess->clearSubscriptions();
     _monitoringState.clear();
     _pendingDataAccessNodeIds.clear();
     _manualNodeIds.clear();
@@ -641,8 +641,10 @@ void DataAccessCoordinator::onMonitoringFinished(const QString &nodeId, bool sub
     _monitoringState.finishRequest(nodeId, subscribed, success);
     const bool fromFolderDrop = _folderAddNodeIds.contains(nodeId);
     if (success) {
-        _dataView->setNodeSubscribed(nodeId, subscribed);
-        if (!subscribed)
+        const bool dataAccessSubscribed =
+            subscribed && _dataAccess->isSubscribedFor(_dataView->dataAccess(), nodeId);
+        _dataView->setNodeSubscribed(nodeId, dataAccessSubscribed);
+        if (!dataAccessSubscribed)
             _dataView->setNodeRevisedInterval(nodeId, 0.0);
     } else if (!fromFolderDrop) {
         MessageBoxDialog::warning(_dialogParent,
@@ -662,7 +664,8 @@ void DataAccessCoordinator::onMonitoringFinished(const QString &nodeId, bool sub
 void DataAccessCoordinator::onMonitoringIntervalRevised(const QString &nodeId,
                                                         double publishingInterval)
 {
-    _dataView->setNodeRevisedInterval(nodeId, publishingInterval);
+    if (_dataAccess->isSubscribedFor(_dataView->dataAccess(), nodeId))
+        _dataView->setNodeRevisedInterval(nodeId, publishingInterval);
 }
 
 ///
@@ -799,9 +802,64 @@ void DataAccessCoordinator::onUnsubscribeRequested(const OpcUaNodeInfo &node)
 {
     if (node.nodeId.isEmpty() || !_monitoringState.isSubscribed(node.nodeId))
         return;
-    _monitoringState.beginRequest(node.nodeId);
+    cancelDataAccessSubscription(node.nodeId);
+}
+
+///
+/// \brief Starts or updates monitoring on behalf of the Data Access table.
+/// \param nodeId Node to monitor.
+/// \param publishingInterval Publishing interval in milliseconds.
+///
+void DataAccessCoordinator::onDataAccessMonitoringRequested(const QString &nodeId,
+                                                            double publishingInterval)
+{
+    _dataAccess->subscribeFor(_dataView->dataAccess(), nodeId, publishingInterval);
+}
+
+///
+/// \brief Cancels Data Access monitoring for a node without disturbing other subscribers.
+/// \param nodeId Node whose Data Access subscription was cleared or removed.
+///
+void DataAccessCoordinator::onDataAccessMonitoringCancelled(const QString &nodeId)
+{
+    _dataAccess->unsubscribeFor(_dataView->dataAccess(), nodeId);
+    _dataView->setNodeRevisedInterval(nodeId, 0.0);
+}
+
+///
+/// \brief Starts or updates monitoring on behalf of the trend panel.
+/// \param nodeId Node to monitor.
+/// \param publishingInterval Publishing interval in milliseconds.
+///
+void DataAccessCoordinator::onTrendSubscribeRequested(const QString &nodeId,
+                                                      double publishingInterval)
+{
+    _dataAccess->subscribeFor(_trendPanel, nodeId, publishingInterval);
+}
+
+///
+/// \brief Cancels trend-panel monitoring for a node without disturbing other subscribers.
+/// \param nodeId Node no longer charted by any trend tab.
+///
+void DataAccessCoordinator::onTrendUnsubscribeRequested(const QString &nodeId)
+{
+    _dataAccess->unsubscribeFor(_trendPanel, nodeId);
+}
+
+///
+/// \brief Unsubscribes a node from Data Access while preserving any other active subscribers.
+/// \param nodeId Variable node to unsubscribe from Data Access.
+///
+void DataAccessCoordinator::cancelDataAccessSubscription(const QString &nodeId)
+{
+    _monitoringState.beginRequest(nodeId);
+    _dataAccess->unsubscribeFor(_dataView->dataAccess(), nodeId);
+    if (_dataAccess->isSubscribed(nodeId)) {
+        _monitoringState.finishRequest(nodeId, true, true);
+        _dataView->setNodeSubscribed(nodeId, false);
+        _dataView->setNodeRevisedInterval(nodeId, 0.0);
+    }
     updateMonitoringActions();
-    _dataAccess->unsubscribe(node.nodeId);
 }
 
 ///
@@ -1099,9 +1157,9 @@ void DataAccessCoordinator::wireDataView()
     connect(_dataView->dataAccess(), &DataAccessWidget::readRequested,
             _dataAccess, &DataAccessModule::read);
     connect(_dataView->dataAccess(), &DataAccessWidget::monitoringRequested,
-            _dataAccess, &DataAccessModule::subscribe);
+            this, &DataAccessCoordinator::onDataAccessMonitoringRequested);
     connect(_dataView->dataAccess(), &DataAccessWidget::monitoringCancelled,
-            _dataAccess, &DataAccessModule::unsubscribe);
+            this, &DataAccessCoordinator::onDataAccessMonitoringCancelled);
     connect(_dataView->dataAccess(), &DataAccessWidget::nodeCountChanged,
             this, &DataAccessCoordinator::onNodeCountChanged);
     connect(_dataView->dataAccess(), &DataAccessWidget::selectionChanged,
@@ -1121,9 +1179,9 @@ void DataAccessCoordinator::wireDataView()
                 _dataAccess, &DataAccessModule::readHistory);
     }
     connect(_trendPanel, &TrendPanelWidget::subscribeRequested,
-            _dataAccess, &DataAccessModule::subscribe);
+            this, &DataAccessCoordinator::onTrendSubscribeRequested);
     connect(_trendPanel, &TrendPanelWidget::unsubscribeRequested,
-            _dataAccess, &DataAccessModule::unsubscribe);
+            this, &DataAccessCoordinator::onTrendUnsubscribeRequested);
 
     SubscriptionsWidget *subscriptions = _dataView->subscriptions();
     _trendPanel->setSubscriptions(subscriptions->subscriptions());

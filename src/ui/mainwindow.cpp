@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2026 OpenUaExplorer contributors
+// SPDX-FileCopyrightText: 2026 OpenUaExplorer contributors
 // SPDX-License-Identifier: MIT
 
 ///
@@ -342,7 +342,7 @@ void MainWindow::on_actionNodeMonitor_triggered()
 ///
 NodeMonitorDialog *MainWindow::createNodeMonitor()
 {
-    auto *monitor = new NodeMonitorDialog(_backend, this);
+    auto *monitor = new NodeMonitorDialog(_backend, this, _dataAccessModule);
     monitor->setAttribute(Qt::WA_DeleteOnClose, true);
     if (SubscriptionsWidget *subscriptions = ui->dataView->subscriptions()) {
         monitor->setSubscriptions(subscriptions->subscriptions());

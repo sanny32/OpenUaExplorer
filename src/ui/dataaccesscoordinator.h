@@ -283,6 +283,11 @@ private:
     void onAddToTrendRequested(const OpcUaNodeInfo &node);
     void onSubscribeRequested(const OpcUaNodeInfo &node);
     void onUnsubscribeRequested(const OpcUaNodeInfo &node);
+    void onDataAccessMonitoringRequested(const QString &nodeId, double publishingInterval);
+    void onDataAccessMonitoringCancelled(const QString &nodeId);
+    void onTrendSubscribeRequested(const QString &nodeId, double publishingInterval);
+    void onTrendUnsubscribeRequested(const QString &nodeId);
+    void cancelDataAccessSubscription(const QString &nodeId);
     void promptForNodeId();
     void addNodeById(const QString &nodeId);
     void addFolderById(const QString &nodeId);

@@ -9,6 +9,8 @@
 #pragma once
 
 #include <QDateTime>
+#include <QHash>
+#include <QSet>
 #include <QStringList>
 
 #include "opcua/opcuatypes.h"
@@ -19,9 +21,10 @@ class OpcUaBackend;
 ///
 /// \brief Provides the data-access API: read values and manage monitoring.
 ///
-/// subscribe() is the single logged choke point for monitoring; callers (the data-access
-/// widget and the MainWindow toolbar) invoke it directly. Streamed value updates that
-/// arrive through valuesReady() are intentionally not logged.
+/// subscribe() and subscribeFor() are the single logged choke point for monitoring,
+/// coalescing overlapping requests from Data Access, Trends, and Node Monitor windows
+/// so removing a node from one view never cancels another view's subscription.
+/// Streamed value updates that arrive through valuesReady() are intentionally not logged.
 ///
 class DataAccessModule : public ServiceModule
 {
@@ -37,6 +40,42 @@ public:
     QString name() const override;
     const QLoggingCategory &logCategory() const override;
     void initialize(ServiceContext &context) override;
+
+    ///
+    /// \brief Enables monitoring for a node on behalf of a specific subscriber.
+    /// \param subscriber Owning consumer (e.g. DataAccessWidget, TrendPanelWidget, or dialog).
+    /// \param nodeId Node to monitor.
+    /// \param publishingInterval Publishing interval in milliseconds.
+    ///
+    void subscribeFor(const QObject *subscriber, const QString &nodeId,
+                      double publishingInterval = 1000.0);
+
+    ///
+    /// \brief Releases a subscriber's monitoring request, stopping backend monitoring when none remain.
+    /// \param subscriber Owning consumer that previously called subscribeFor().
+    /// \param nodeId Node to stop monitoring.
+    ///
+    void unsubscribeFor(const QObject *subscriber, const QString &nodeId);
+
+    ///
+    /// \brief Reports whether any subscriber currently monitors a node.
+    /// \param nodeId Node to query.
+    /// \return True when at least one subscriber holds a monitoring request for the node.
+    ///
+    bool isSubscribed(const QString &nodeId) const;
+
+    ///
+    /// \brief Reports whether a specific subscriber currently monitors a node.
+    /// \param subscriber Consumer to query.
+    /// \param nodeId Node to query.
+    /// \return True when the subscriber holds a monitoring request for the node.
+    ///
+    bool isSubscribedFor(const QObject *subscriber, const QString &nodeId) const;
+
+    ///
+    /// \brief Drops all cached subscriber bookkeeping without issuing backend unsubscribes.
+    ///
+    void clearSubscriptions();
 
 public slots:
     ///
@@ -56,14 +95,14 @@ public slots:
                      quint32 maxValues);
 
     ///
-    /// \brief Enables monitoring for a node.
+    /// \brief Enables monitoring for a node, keyed by the signal sender when invoked via slot.
     /// \param nodeId Node to monitor.
     /// \param publishingInterval Publishing interval in milliseconds.
     ///
     void subscribe(const QString &nodeId, double publishingInterval = 1000.0);
 
     ///
-    /// \brief Disables monitoring for a node.
+    /// \brief Disables monitoring for a node, keyed by the signal sender when invoked via slot.
     /// \param nodeId Node to stop monitoring.
     ///
     void unsubscribe(const QString &nodeId);
@@ -103,11 +142,28 @@ signals:
                                    double samplingInterval);
 
 private:
+    struct RevisedInterval
+    {
+        double publishingInterval = 0.0;
+        double samplingInterval = 0.0;
+    };
+
+    void trackSubscriber(const QObject *subscriber);
+    void releaseSubscriber(const QObject *subscriber);
+    void reconcileNodes(const QStringList &nodeIds);
     void handleValuesReady(const QVector<OpcUaDataValue> &values, const QString &error);
     void handleHistoryReady(const QString &nodeId, const QVector<OpcUaHistoryValue> &values,
                             const QString &error);
     void handleMonitoringFinished(const QString &nodeId, bool subscribed,
                                   bool success, const QString &error);
+    void handleMonitoringIntervalRevised(const QString &nodeId, double publishingInterval,
+                                         double samplingInterval);
+    void handleBackendStateChanged(OpcUaConnectionState state);
 
     OpcUaBackend *_backend = nullptr;
+    QHash<QString, QHash<const QObject *, double>> _nodeSubscribers;
+    QHash<QString, double> _requestedIntervals;
+    QSet<QString> _activeNodes;
+    QHash<QString, RevisedInterval> _revisedIntervals;
+    QSet<const QObject *> _trackedSubscribers;
 };

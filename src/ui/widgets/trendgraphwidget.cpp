@@ -1144,9 +1144,11 @@ void TrendGraphWidget::showSeriesContextMenu(const QPoint &globalPos)
 
         for (const TrendSeries &series : std::as_const(ordered)) {
             const QString nodeId = series.nodeId();
-            menu.addAction(swatchIcon(series.color()),
-                           tr("Remove %1").arg(series.seriesLabel(mode)), this,
-                           [this, nodeId]() { removeNode(nodeId); });
+            QAction *removeAction = menu.addAction(
+                swatchIcon(series.color()),
+                tr("Remove %1").arg(series.seriesLabel(mode)), this,
+                [this, nodeId]() { removeNode(nodeId); });
+            removeAction->setProperty("qlementineNoRecolor", true);
         }
 
         menu.addAction(AppIcons::themed(QStringLiteral("remove")), tr("Clear"),

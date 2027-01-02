@@ -37,6 +37,8 @@ private slots:
     void modulesHaveDistinctNamesAndCategories();
     void serverLogsSkipDiscoveryDisconnect();
     void subscribeApiReachesBackend();
+    void sharedSubscriptionsStayActiveUntilLastSubscriberLeaves();
+    void sharedSubscriptionsNegotiateFastestIntervalAndReleaseOnDestroy();
     void eventSubscribeApiReachesBackend();
     void eventHistoryApiReachesBackend();
     void iconApiReachesBackend();
@@ -45,6 +47,26 @@ private slots:
 namespace {
 
 QStringList serverLogMessages;
+
+///
+/// \brief Backend that records subscribe/unsubscribe calls with their requested intervals.
+///
+class MonitoringRecordingBackend : public QtOpcUaBackend
+{
+public:
+    void subscribe(const QString &nodeId, double publishingInterval) override
+    {
+        subscribedCalls.append({nodeId, publishingInterval});
+    }
+
+    void unsubscribe(const QString &nodeId) override
+    {
+        unsubscribedNodeIds.append(nodeId);
+    }
+
+    QList<QPair<QString, double>> subscribedCalls;
+    QStringList unsubscribedNodeIds;
+};
 
 ///
 /// \brief Backend that records which nodes it is asked to read icons for.
@@ -153,6 +175,84 @@ void TestModules::subscribeApiReachesBackend()
     module.subscribe(QStringLiteral("ns=2;s=Temperature"), 500.0);
     QTRY_COMPARE(spy.count(), 1);
     QCOMPARE(spy.first().at(0).toString(), QStringLiteral("ns=2;s=Temperature"));
+}
+
+///
+/// \brief A node subscribed by two views stays active on the backend until both unsubscribe.
+///
+void TestModules::sharedSubscriptionsStayActiveUntilLastSubscriberLeaves()
+{
+    MonitoringRecordingBackend service;
+    DataAccessModule module;
+    ServiceContext context(&service, nullptr);
+    module.initialize(context);
+
+    QObject dataAccessOwner;
+    QObject trendOwner;
+    const QString nodeId = QStringLiteral("ns=2;s=Shared");
+
+    QSignalSpy finishedSpy(&module, &DataAccessModule::monitoringFinished);
+    QSignalSpy revisedSpy(&module, &DataAccessModule::monitoringIntervalRevised);
+
+    module.subscribeFor(&dataAccessOwner, nodeId, 1000.0);
+    QCOMPARE(service.subscribedCalls.size(), 1);
+    QCOMPARE(service.subscribedCalls.first().first, nodeId);
+    QCOMPARE(service.subscribedCalls.first().second, 1000.0);
+
+    emit service.monitoringFinished(nodeId, true, true, QString());
+    emit service.monitoringIntervalRevised(nodeId, 1000.0, 1000.0);
+    QCOMPARE(finishedSpy.count(), 1);
+    QCOMPARE(revisedSpy.count(), 1);
+
+    module.subscribeFor(&trendOwner, nodeId, 1000.0);
+    QCOMPARE(service.subscribedCalls.size(), 1);
+    QCOMPARE(finishedSpy.count(), 2);
+    QCOMPARE(revisedSpy.count(), 2);
+
+    module.unsubscribeFor(&trendOwner, nodeId);
+    QVERIFY(service.unsubscribedNodeIds.isEmpty());
+    QVERIFY(module.isSubscribed(nodeId));
+    QVERIFY(module.isSubscribedFor(&dataAccessOwner, nodeId));
+    QVERIFY(!module.isSubscribedFor(&trendOwner, nodeId));
+
+    module.unsubscribeFor(&dataAccessOwner, nodeId);
+    QCOMPARE(service.unsubscribedNodeIds, QStringList{nodeId});
+    QVERIFY(!module.isSubscribed(nodeId));
+}
+
+///
+/// \brief Overlapping subscribers negotiate the fastest interval, release on destroy, and reset on disconnect.
+///
+void TestModules::sharedSubscriptionsNegotiateFastestIntervalAndReleaseOnDestroy()
+{
+    MonitoringRecordingBackend service;
+    DataAccessModule module;
+    ServiceContext context(&service, nullptr);
+    module.initialize(context);
+
+    QObject dataAccessOwner;
+    auto *transientDialog = new QObject();
+    const QString nodeId = QStringLiteral("ns=2;s=Pressure");
+
+    module.subscribeFor(&dataAccessOwner, nodeId, 1000.0);
+    QCOMPARE(service.subscribedCalls.size(), 1);
+    QCOMPARE(service.subscribedCalls.last().second, 1000.0);
+
+    module.subscribeFor(transientDialog, nodeId, 250.0);
+    QCOMPARE(service.subscribedCalls.size(), 2);
+    QCOMPARE(service.subscribedCalls.last().second, 250.0);
+
+    delete transientDialog;
+    QCoreApplication::processEvents();
+    QVERIFY(service.unsubscribedNodeIds.isEmpty());
+    QCOMPARE(service.subscribedCalls.size(), 3);
+    QCOMPARE(service.subscribedCalls.last().second, 1000.0);
+
+    emit service.stateChanged(OpcUaConnectionState::Disconnected);
+    QVERIFY(!module.isSubscribed(nodeId));
+
+    module.subscribeFor(&dataAccessOwner, nodeId, 1000.0);
+    QCOMPARE(service.subscribedCalls.size(), 4);
 }
 
 ///

@@ -57,6 +57,8 @@ private slots:
     void styledPanelFramePaintsCardBackdrop();
     void selectedTabHasNoBottomShadowSeam_data();
     void selectedTabHasNoBottomShadowSeam();
+    void menuItemWithNoRecolorKeepsIconColor_data();
+    void menuItemWithNoRecolorKeepsIconColor();
     void macSplitButtonSharesOneBezel();
     void mutedLabelSurvivesPolish();
     void centeredCellsKeepTheModelForeground();
@@ -733,6 +735,49 @@ void TestAppStyle::selectedTabHasNoBottomShadowSeam()
     tabs.hide();
     tabs.tabBar()->setStyle(nullptr);
     tabs.setStyle(nullptr);
+#else
+    QSKIP("Built without the Qlementine application style.");
+#endif
+}
+
+///
+/// \brief Exercises un-recoloured menu icons for both Qlementine-based styles.
+///
+void TestAppStyle::menuItemWithNoRecolorKeepsIconColor_data()
+{
+    QTest::addColumn<bool>("mac");
+    QTest::newRow("mac") << true;
+    QTest::newRow("qlementine") << false;
+}
+
+///
+/// \brief Menu actions marked qlementineNoRecolor keep their original swatch colour.
+///
+void TestAppStyle::menuItemWithNoRecolorKeepsIconColor()
+{
+#if defined(HAVE_QLEMENTINE_APP_STYLE)
+    QFETCH(bool, mac);
+    MacAppStyle macStyle;
+    QlementineAppStyle regularStyle;
+    QlementineAppStyle &style = mac ? static_cast<QlementineAppStyle &>(macStyle) : regularStyle;
+
+    const QColor swatch(0x00, 0xb4, 0x46);
+    QPixmap pixmap(12, 12);
+    pixmap.fill(swatch);
+
+    QMenu menu;
+    menu.setStyle(&style);
+    QAction *action = menu.addAction(QIcon(pixmap), QStringLiteral("Remove FloatValue"));
+    action->setProperty("qlementineNoRecolor", true);
+    menu.ensurePolished();
+    menu.resize(menu.sizeHint());
+
+    QImage image(menu.size(), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    menu.render(&image);
+
+    QVERIFY(containsColor(image, swatch));
+    menu.setStyle(nullptr);
 #else
     QSKIP("Built without the Qlementine application style.");
 #endif

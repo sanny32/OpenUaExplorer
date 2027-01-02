@@ -23,6 +23,7 @@ namespace Ui {
 class NodeMonitorDialog;
 }
 
+class DataAccessModule;
 class OpcUaBackend;
 class IChartView;
 class ThemedPushButton;
@@ -50,8 +51,10 @@ public:
     /// \brief Builds the dialog and wires it to the backend.
     /// \param service OPC UA backend used to subscribe and read the node.
     /// \param parent Parent widget.
+    /// \param dataAccess Optional shared monitoring module so closing the dialog preserves other views' subscriptions.
     ///
-    explicit NodeMonitorDialog(OpcUaBackend *service, QWidget *parent = nullptr);
+    explicit NodeMonitorDialog(OpcUaBackend *service, QWidget *parent = nullptr,
+                               DataAccessModule *dataAccess = nullptr);
 
     ///
     /// \brief Destroys the dialog and its generated UI.
@@ -136,6 +139,7 @@ private:
 
     Ui::NodeMonitorDialog *ui;
     OpcUaBackend *_service;
+    DataAccessModule *_dataAccess = nullptr;
     std::unique_ptr<IChartView> _chart;
     ThemedPushButton *_settingsButton = nullptr;
     TrendSeries _series;

@@ -12,6 +12,7 @@
 #include <QToolButton>
 
 #include "test_dataaccesscoordinator_support.h"
+#include "widgets/trendgraphwidget.h"
 
 namespace {
 
@@ -49,6 +50,9 @@ private slots:
     void disconnectedClientKeepsMonitoringDisabled();
     void subscribeSelectedMarksNodePending();
     void monitoringResultTogglesActions();
+    void removingFromTrendKeepsDataAccessSubscription();
+    void removingFromDataAccessKeepsTrendSubscription();
+    void subscribingTrendDoesNotMarkUnsubscribedDataAccessRow();
     void clearRuntimeStateResetsMonitoring();
     void offlineKeepsTheCollectedRows();
     void manualNodeWithoutSelection();
@@ -175,6 +179,87 @@ void TestDataAccessCoordinatorActions::monitoringResultTogglesActions()
 
     QVERIFY(harness.actions.subscribe->isEnabled());
     QVERIFY(!harness.actions.unsubscribe->isEnabled());
+}
+
+///
+/// \brief Removing a signal from Trends keeps its active subscription in Data Access.
+///
+void TestDataAccessCoordinatorActions::removingFromTrendKeepsDataAccessSubscription()
+{
+    CoordinatorHarness harness;
+    harness.backend.setState(OpcUaConnectionState::Connected);
+    const QString nodeId = QStringLiteral("ns=2;s=Shared");
+    harness.publishWritableVariable(nodeId);
+
+    harness.coordinator->subscribeSelected();
+    emit harness.backend.monitoringFinished(nodeId, true, true, QString());
+    emit harness.backend.monitoringIntervalRevised(nodeId, 1000.0, 1000.0);
+
+    harness.trendPanel.addNode(nodeId, QStringLiteral("Shared"));
+    QCOMPARE(harness.backend.subscribedNodeIds, QStringList{nodeId});
+
+    auto *chart = harness.trendPanel.findChild<TrendGraphWidget *>();
+    QVERIFY(chart);
+    chart->removeNode(nodeId);
+    QVERIFY(harness.backend.unsubscribedNodeIds.isEmpty());
+    QVERIFY(harness.dataAccess.isSubscribed(nodeId));
+    QVERIFY(harness.dataAccess.isSubscribedFor(harness.dataView.dataAccess(), nodeId));
+    QCOMPARE(harness.dataView.dataAccess()->monitoredNodes().size(), 1);
+    QVERIFY(!harness.dataView.dataAccess()->monitoredNodes().first().subscriptionName.isEmpty());
+
+    harness.coordinator->unsubscribeSelected();
+    QCOMPARE(harness.backend.unsubscribedNodeIds, QStringList{nodeId});
+}
+
+///
+/// \brief Removing a signal from Data Access keeps its active subscription for Trends.
+///
+void TestDataAccessCoordinatorActions::removingFromDataAccessKeepsTrendSubscription()
+{
+    CoordinatorHarness harness;
+    harness.backend.setState(OpcUaConnectionState::Connected);
+    const QString nodeId = QStringLiteral("ns=2;s=Shared");
+    harness.publishWritableVariable(nodeId);
+
+    harness.coordinator->subscribeSelected();
+    emit harness.backend.monitoringFinished(nodeId, true, true, QString());
+    harness.trendPanel.addNode(nodeId, QStringLiteral("Shared"));
+
+    auto *dataView = harness.dataView.dataAccess()->findChild<QTreeView *>(QStringLiteral("dataView"));
+    QVERIFY(dataView);
+    dataView->selectAll();
+    harness.coordinator->removeSelectionFromView();
+
+    QVERIFY(!harness.dataView.dataAccess()->hasData());
+    QVERIFY(harness.backend.unsubscribedNodeIds.isEmpty());
+    QVERIFY(harness.dataAccess.isSubscribed(nodeId));
+    QVERIFY(harness.dataAccess.isSubscribedFor(&harness.trendPanel, nodeId));
+
+    auto *chart = harness.trendPanel.findChild<TrendGraphWidget *>();
+    QVERIFY(chart);
+    chart->removeNode(nodeId);
+    QCOMPARE(harness.backend.unsubscribedNodeIds, QStringList{nodeId});
+    QVERIFY(!harness.dataAccess.isSubscribed(nodeId));
+}
+
+///
+/// \brief Subscribing a node from Trends does not assign a subscription to an unsubscribed Data Access row.
+///
+void TestDataAccessCoordinatorActions::subscribingTrendDoesNotMarkUnsubscribedDataAccessRow()
+{
+    CoordinatorHarness harness;
+    harness.backend.setState(OpcUaConnectionState::Connected);
+    const QString nodeId = QStringLiteral("ns=2;s=TrendOnly");
+    harness.publishWritableVariable(nodeId);
+
+    harness.coordinator->addSelectedToView();
+    QCOMPARE(harness.dataView.dataAccess()->monitoredNodes().size(), 1);
+    QVERIFY(harness.dataView.dataAccess()->monitoredNodes().first().subscriptionName.isEmpty());
+
+    harness.trendPanel.addNode(nodeId, QStringLiteral("TrendOnly"));
+    emit harness.backend.monitoringFinished(nodeId, true, true, QString());
+
+    QVERIFY(harness.dataView.dataAccess()->monitoredNodes().first().subscriptionName.isEmpty());
 }
 
 ///

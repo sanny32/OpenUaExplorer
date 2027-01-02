@@ -22,6 +22,7 @@
 #include "application.h"
 #include "charttypes.h"
 #include "chartviewfactory.h"
+#include "dataaccessmodule.h"
 #include "formatters/attributeformatter.h"
 #include "ichartview.h"
 #include "models/addressspacemimedata.h"
@@ -61,11 +62,14 @@ QColor qualityColor(const QString &status)
 /// \brief Builds the dialog and wires it to the backend.
 /// \param service OPC UA backend used to subscribe and read the node.
 /// \param parent Parent widget.
+/// \param dataAccess Optional shared monitoring module so closing the dialog preserves other views' subscriptions.
 ///
-NodeMonitorDialog::NodeMonitorDialog(OpcUaBackend *service, QWidget *parent)
+NodeMonitorDialog::NodeMonitorDialog(OpcUaBackend *service, QWidget *parent,
+                                     DataAccessModule *dataAccess)
     : AppBaseDialog(parent)
     , ui(new Ui::NodeMonitorDialog)
     , _service(service)
+    , _dataAccess(dataAccess)
     , _chart(ChartViewFactory::createChartView(this))
 {
     ui->setupUi(this);
@@ -197,7 +201,10 @@ void NodeMonitorDialog::subscribeCurrent()
     if (_nodeId.isEmpty() || _subscribed)
         return;
     _subscribed = true;
-    _service->subscribe(_nodeId, _publishingInterval);
+    if (_dataAccess)
+        _dataAccess->subscribeFor(this, _nodeId, _publishingInterval);
+    else
+        _service->subscribe(_nodeId, _publishingInterval);
 }
 
 ///
@@ -209,8 +216,12 @@ void NodeMonitorDialog::applySelectedSubscription()
     if (qFuzzyCompare(interval, _publishingInterval))
         return;
     _publishingInterval = interval;
-    if (_subscribed && !_nodeId.isEmpty())
-        _service->subscribe(_nodeId, _publishingInterval);
+    if (_subscribed && !_nodeId.isEmpty()) {
+        if (_dataAccess)
+            _dataAccess->subscribeFor(this, _nodeId, _publishingInterval);
+        else
+            _service->subscribe(_nodeId, _publishingInterval);
+    }
 }
 
 ///
@@ -295,7 +306,10 @@ void NodeMonitorDialog::unsubscribeCurrent()
     if (!_subscribed)
         return;
     _subscribed = false;
-    _service->unsubscribe(_nodeId);
+    if (_dataAccess)
+        _dataAccess->unsubscribeFor(this, _nodeId);
+    else
+        _service->unsubscribe(_nodeId);
 }
 
 ///
