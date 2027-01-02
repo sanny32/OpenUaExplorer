@@ -9,6 +9,7 @@
 #include "qtchartsview.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <utility>
 
@@ -25,6 +26,8 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QFont>
+#include <QFontDatabase>
+#include <QFontMetrics>
 #include <QFontMetricsF>
 #include <QFrame>
 #include <QGraphicsEllipseItem>
@@ -51,6 +54,36 @@ namespace {
 constexpr qreal kDefaultWindowMs = 60000.0;
 constexpr int kHoverHideDelayMs = 220;
 constexpr qreal kHoverBandPx = 10.0;
+
+///
+/// \brief Keeps large Y labels compact without rounding adjacent ticks to the same value.
+/// \param axis Value axis with the current range and tick count.
+/// \param defaultFont Original font for ordinary ranges.
+///
+void updateValueLabelFormat(QValueAxis *axis, const QFont &defaultFont)
+{
+    const qreal magnitude = qMax(qAbs(axis->min()), qAbs(axis->max()));
+    QString format;
+    if (magnitude >= 1e6 && axis->max() > axis->min()) {
+        const qreal step = (axis->max() - axis->min()) / (axis->tickCount() - 1);
+        const qreal digits = std::floor(std::log10(magnitude)) - std::floor(std::log10(step));
+        const int precision = int(qMax(2.0, digits));
+        format = QStringLiteral("%+.%1e").arg(precision);
+    }
+    if (format == axis->labelFormat())
+        return;
+
+    QFont font = defaultFont;
+    if (!format.isEmpty()) {
+        font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        font.setStyleHint(QFont::Monospace);
+        font.setFixedPitch(true);
+        font.setKerning(false);
+        font.setPointSizeF(defaultFont.pointSizeF());
+    }
+    axis->setLabelsFont(font);
+    axis->setLabelFormat(format);
+}
 
 ///
 /// \brief Projects a point onto a line segment.
@@ -484,7 +517,11 @@ QtChartsView::QtChartsView(QWidget *parent)
     if (QGraphicsLayout *legendLayout = _chart->legend()->layout())
         legendLayout->setContentsMargins(6.0, 0.0, 6.0, 0.0);
 
-    _chart->setMargins(QMargins(4, 0, 4, 4));
+    QFont timeFont = _axisX->labelsFont();
+    timeFont.setFeature("tnum", 1);
+    _axisX->setLabelsFont(timeFont);
+    const int timeWidth = QFontMetrics(timeFont).horizontalAdvance(QStringLiteral("00:00:00"));
+    _chart->setMargins(QMargins(4, 0, timeWidth / 2, 4));
 
     _axisX->setLabelsPosition(QCategoryAxis::AxisLabelsPositionOnValue);
     _chart->addAxis(_axisX, Qt::AlignBottom);
@@ -493,6 +530,9 @@ QtChartsView::QtChartsView(QWidget *parent)
     const qreal now = static_cast<qreal>(QDateTime::currentMSecsSinceEpoch());
     _axisX->setRange(now - kDefaultWindowMs, now);
     updateTimeLabels();
+    const QFont valueFont = _axisY->labelsFont();
+    QObject::connect(_axisY, &QValueAxis::rangeChanged, _axisY,
+                     [axis = _axisY, valueFont]() { updateValueLabelFormat(axis, valueFont); });
     _axisY->setRange(0.0, 1.0);
 
     _view = new QChartView(_chart, parent);

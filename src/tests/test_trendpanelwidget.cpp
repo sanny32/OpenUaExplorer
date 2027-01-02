@@ -312,6 +312,8 @@ private slots:
     void changingTimestampModePreservesHistory();
     void unchangedLiveValueExtendsToNow();
     void liveWindowIncludesSamplesAheadOfClientClock();
+    void largeValueAxisLabels();
+    void scientificAxisKeepsPlotPosition();
     void wheelLeavesLiveChartUntouched();
     void fitIsHiddenWhileLive();
     void fitContextActionFollowsMode();
@@ -489,6 +491,52 @@ void TestTrendPanelWidget::liveWindowIncludesSamplesAheadOfClientClock()
     QCOMPARE(line->at(0).x(), timestamp);
     QVERIFY(line->at(1).x() > timestamp);
     QCOMPARE(line->at(1).y(), 42.0);
+}
+
+///
+/// \brief Large Y labels stay compact and retain enough digits to distinguish nearby ticks.
+///
+void TestTrendPanelWidget::largeValueAxisLabels()
+{
+    TrendPanelWidget panel;
+    panel.addNode(QString::fromLatin1(kNodeId), QStringLiteral("Demo"));
+    auto *view = panel.findChild<QChartView *>();
+    QVERIFY(view);
+    auto *axis = qobject_cast<QValueAxis *>(view->chart()->axes(Qt::Vertical).constFirst());
+    QVERIFY(axis);
+    const QString defaultFormat = axis->labelFormat();
+
+    axis->setRange(-5.68e32, 1.19e34);
+    QCOMPARE(axis->labelFormat(), QStringLiteral("%+.2e"));
+    axis->setRange(-1e6, 0);
+    QCOMPARE(axis->labelFormat(), QStringLiteral("%+.2e"));
+    axis->setRange(1e9, 1e9 + 4);
+    QCOMPARE(axis->labelFormat(), QStringLiteral("%+.9e"));
+    axis->setRange(-999999, 999999);
+    QCOMPARE(axis->labelFormat(), defaultFormat);
+}
+
+///
+/// \brief Changing signs and digits in scientific labels must not shift the plot.
+///
+void TestTrendPanelWidget::scientificAxisKeepsPlotPosition()
+{
+    TrendPanelWidget panel;
+    QChartView *view = nullptr;
+    QLineSeries *series = nullptr;
+    QVERIFY(showFlatSeries(&panel, &view, &series));
+    auto *axis = qobject_cast<QValueAxis *>(view->chart()->axes(Qt::Vertical).constFirst());
+    QVERIFY(axis);
+
+    axis->setRange(-8.88e38, 8.88e38);
+    QCoreApplication::processEvents();
+    const QRectF plot = view->chart()->plotArea();
+    const QFontMetrics metrics(timeAxis(view)->labelsFont());
+    QVERIFY(view->chart()->size().width() - plot.right()
+            >= metrics.horizontalAdvance(QStringLiteral("00:00:00")) / 2);
+    axis->setRange(0, 1.11e37);
+    QCoreApplication::processEvents();
+    QCOMPARE(view->chart()->plotArea(), plot);
 }
 
 ///
