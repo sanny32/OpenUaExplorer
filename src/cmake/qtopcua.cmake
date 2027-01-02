@@ -28,22 +28,38 @@ set(QTOPCUA_VERSION "${Qt6Core_VERSION}")
 set(QTOPCUA_SOURCE_DIR "${CMAKE_BINARY_DIR}/_deps/qtopcua-src")
 set(QTOPCUA_BUILD_DIR "${CMAKE_BINARY_DIR}/_deps/qtopcua-build")
 set(QTOPCUA_INSTALL_DIR "${CMAKE_BINARY_DIR}/_deps/qtopcua-install")
-set(OPCUA_OPEN62541_VERSION "")
+set(OPCUA_OPEN62541_VERSION "v1.5.11")
 
-function(ouaexp_detect_open62541_version source_dir)
-    set(open62541_header "${source_dir}/src/3rdparty/open62541/open62541.h")
-    if(NOT EXISTS "${open62541_header}")
-        set(OPCUA_OPEN62541_VERSION "" PARENT_SCOPE)
-        return()
-    endif()
-
-    file(STRINGS "${open62541_header}" version_line
-        REGEX "^#define[ \t]+UA_OPEN62541_VERSION[ \t]+\"[^\"]*\"")
-    if(version_line MATCHES "^#define[ \t]+UA_OPEN62541_VERSION[ \t]+\"([^\"]*)\"")
-        set(OPCUA_OPEN62541_VERSION "${CMAKE_MATCH_1}" PARENT_SCOPE)
-    else()
-        set(OPCUA_OPEN62541_VERSION "" PARENT_SCOPE)
-    endif()
+function(ouaexp_generate_open62541)
+    FetchContent_Declare(open62541
+        GIT_REPOSITORY https://github.com/open62541/open62541.git
+        GIT_TAG ${OPCUA_OPEN62541_VERSION}
+        GIT_SHALLOW TRUE
+        GIT_SUBMODULES ""
+        SOURCE_SUBDIR cmake-populate-only
+    )
+    FetchContent_MakeAvailable(open62541)
+    set(sdk_options ${QTOPCUA_CONFIGURE_OPTIONS})
+    list(FILTER sdk_options INCLUDE REGEX "^-D(OPENSSL_|CMAKE_(C_COMPILER|OSX_ARCHITECTURES))")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env "PATH=${CMAKE_PATH}"
+            "${CMAKE_COMMAND}" -G Ninja
+            -S "${open62541_SOURCE_DIR}" -B "${open62541_BINARY_DIR}"
+            -DCMAKE_BUILD_TYPE=Release -DUA_ENABLE_AMALGAMATION=ON -DUA_ENABLE_ENCRYPTION=OPENSSL
+            -DUA_ENABLE_SUBSCRIPTIONS_EVENTS=ON -DUA_ENABLE_HISTORIZING=ON
+            ${sdk_options}
+        COMMAND_ERROR_IS_FATAL ANY
+    )
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" --build "${open62541_BINARY_DIR}"
+            --target open62541-amalgamation
+        COMMAND_ERROR_IS_FATAL ANY
+    )
+    foreach(ext IN ITEMS c h)
+        configure_file("${open62541_BINARY_DIR}/open62541.${ext}"
+            "${qtopcua_SOURCE_DIR}/src/3rdparty/open62541/open62541.${ext}" COPYONLY)
+    endforeach()
+    ouaexp_patch_qtopcua("${qtopcua_SOURCE_DIR}")
 endfunction()
 
 function(ouaexp_remove_incomplete_qtopcua_source)
@@ -155,13 +171,13 @@ endfunction()
 ouaexp_patch_qtopcua("${QTOPCUA_SOURCE_DIR}")
 set(QTOPCUA_OPENSSL_FILE "${CMAKE_BINARY_DIR}/qtopcua-openssl.txt")
 set(QTOPCUA_OPENSSL_SELECTION
-    "${OPENSSL_ROOT_DIR}|${OPENSSL_INCLUDE_DIR}|${OPENSSL_SSL_LIBRARY}|${OPENSSL_CRYPTO_LIBRARY}")
+    "${OPCUA_OPEN62541_VERSION}|${OPENSSL_ROOT_DIR}|${OPENSSL_INCLUDE_DIR}|${OPENSSL_SSL_LIBRARY}|${OPENSSL_CRYPTO_LIBRARY}")
 if(EXISTS "${QTOPCUA_OPENSSL_FILE}")
     file(READ "${QTOPCUA_OPENSSL_FILE}" QTOPCUA_PREVIOUS_OPENSSL_SELECTION)
 endif()
 if(EXISTS "${QTOPCUA_INSTALL_DIR}" AND
    (OUAEXP_QTOPCUA_PATCHED OR NOT QTOPCUA_OPENSSL_SELECTION STREQUAL QTOPCUA_PREVIOUS_OPENSSL_SELECTION))
-    message(STATUS "Qt OpcUa sources or OpenSSL selection changed; rebuilding the bundled backend")
+    message(STATUS "Qt OpcUa sources, open62541 or OpenSSL selection changed; rebuilding the bundled backend")
     file(REMOVE_RECURSE "${QTOPCUA_BUILD_DIR}" "${QTOPCUA_INSTALL_DIR}")
     unset(Qt6OpcUa_DIR CACHE)
 endif()
@@ -176,7 +192,6 @@ endif()
 if(TARGET Qt6::OpcUa)
     set(Qt6OpcUa_DIR "${QTOPCUA_CONFIG_DIR}"
         CACHE PATH "Directory containing Qt6OpcUaConfig.cmake" FORCE)
-    ouaexp_detect_open62541_version("${QTOPCUA_SOURCE_DIR}")
     ouaexp_use_bundled_qtopcua_headers()
     return()
 endif()
@@ -193,10 +208,6 @@ FetchContent_Declare(qtopcua
 ouaexp_remove_incomplete_qtopcua_source()
 FetchContent_MakeAvailable(qtopcua)
 FetchContent_GetProperties(qtopcua)
-
-ouaexp_detect_open62541_version("${qtopcua_SOURCE_DIR}")
-
-ouaexp_patch_qtopcua("${qtopcua_SOURCE_DIR}")
 
 ouaexp_find_qtopcua_config(QTOPCUA_CONFIG_FILE)
 
@@ -267,8 +278,9 @@ if(NOT EXISTS "${QTOPCUA_CONFIG_FILE}")
         set(CMAKE_PATH "${CMAKE_BIN_DIR}:${NINJA_DIR}:$ENV{PATH}")
     endif()
 
+    ouaexp_generate_open62541()
     message(STATUS
-        "Configuring Qt OpcUa ${QTOPCUA_VERSION} with the bundled open62541 backend")
+        "Configuring Qt OpcUa ${QTOPCUA_VERSION} with open62541 ${OPCUA_OPEN62541_VERSION}")
     execute_process(
         COMMAND "${CMAKE_COMMAND}" -E env "PATH=${CMAKE_PATH}"
             "${CMAKE_COMMAND}"

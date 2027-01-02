@@ -1,0 +1,67 @@
+--- a/src/plugins/opcua/open62541/qopen62541backend.cpp
++++ b/src/plugins/opcua/open62541/qopen62541backend.cpp
+@@ -1165,8 +1165,13 @@
+         if (conf->certificateVerification.clear)
+             conf->certificateVerification.clear(&conf->certificateVerification);
+-        result = UA_CertificateVerification_Trustlist(&conf->certificateVerification,
+-                                                      trustList, trustListSize,
+-                                                      nullptr, 0,
+-                                                      revocationList, revocationListSize);
++        UA_TrustListDataType list{};
++        list.specifiedLists = UA_TRUSTLISTMASKS_TRUSTEDCERTIFICATES | UA_TRUSTLISTMASKS_TRUSTEDCRLS;
++        list.trustedCertificates = trustList;
++        list.trustedCertificatesSize = trustListSize;
++        list.trustedCrls = revocationList;
++        list.trustedCrlsSize = revocationListSize;
++        UA_NodeId group = UA_NS0ID(SERVERCONFIGURATION_CERTIFICATEGROUPS_DEFAULTAPPLICATIONGROUP);
++        result = UA_CertificateGroup_Memorystore(&conf->certificateVerification, &group,
++                                                 &list, conf->logging, nullptr);
+ 
+         if (result != UA_STATUSCODE_GOOD) {
+@@ -1242,4 +1247,5 @@
+     conf->securityPolicyUri = UA_STRING_ALLOC(endpoint.securityPolicy().toUtf8().constData());
+     conf->securityMode = static_cast<UA_MessageSecurityMode>(endpoint.securityMode());
++    conf->allowNonePolicyPassword = conf->securityMode == UA_MESSAGESECURITYMODE_NONE;
+ 
+     UA_StatusCode ret = UA_STATUSCODE_BADINTERNALERROR;
+@@ -1376,5 +1382,5 @@
+             if (errorState.ignoreError()) {
+                 // Use the AcceptAll certificate verification
+-                UA_CertificateVerification_AcceptAll(&conf->certificateVerification);
++                UA_CertificateGroup_AcceptAll(&conf->certificateVerification);
+                 retry = true;
+             }
+@@ -2237,5 +2243,5 @@
+     do {
+         auto uaPassword = UA_STRING_ALLOC(password.toUtf8().constData());
+-        decryptResult = UA_PKI_decryptPrivateKey(privateKeyData, uaPassword, &privateKey);
++        decryptResult = UA_CertificateUtils_decryptPrivateKey(privateKeyData, uaPassword, &privateKey);
+         UA_String_clear(&uaPassword);
+ 
+--- a/src/plugins/opcua/open62541/qopen62541subscription.cpp
++++ b/src/plugins/opcua/open62541/qopen62541subscription.cpp
+@@ -41,5 +41,5 @@
+ 
+ static void eventHandler(UA_Client *client, UA_UInt32 subId, void *subContext, UA_UInt32 monId, void *monContext,
+-                         size_t numFields, UA_Variant *eventFields)
++                         const UA_KeyValueMap eventFields)
+ {
+     Q_UNUSED(client);
+@@ -50,6 +50,6 @@
+ 
+     QVariantList list;
+-    for (size_t i = 0; i < numFields; ++i)
+-        list.append(QOpen62541ValueConverter::toQVariant(eventFields[i]));
++    for (size_t i = 0; i < eventFields.mapSize; ++i)
++        list.append(QOpen62541ValueConverter::toQVariant(eventFields.map[i].value));
+     subscription->eventReceived(monId, list);
+ }
+--- a/src/plugins/opcua/open62541/qopen62541valueconverter.cpp
++++ b/src/plugins/opcua/open62541/qopen62541valueconverter.cpp
+@@ -1375,5 +1375,5 @@
+     UA_ByteString encodedData;
+     UA_ByteString_init(&encodedData);
+-    const auto encodeResult = UA_encodeBinary(data, type, &encodedData);
++    const auto encodeResult = UA_encodeBinary(data, type, &encodedData, nullptr);
+ 
+     if (encodeResult != UA_STATUSCODE_GOOD) {

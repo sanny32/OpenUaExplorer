@@ -399,10 +399,8 @@ void TestOpcUaAuthIntegration::expiredServerCertificateIsATrustDecision()
         QSKIP(qPrintable(skipReason));
     }
 
-    // Temporary trust, so the expired certificate never enters the trust list: adding it
-    // there would not help, as it keeps failing the validity check on the next connection.
-    AcceptingTrustDecider decider(CertificateTrustDecision::TrustOnce);
-    service.setCertificateTrustDecider(&decider);
+    AcceptingTrustDecider initialTrust;
+    service.setCertificateTrustDecider(&initialTrust);
 
     EndpointInfo endpoint;
     QVERIFY2(discoverEndpoint(service, server.endpoint(), &endpoint, true),
@@ -419,6 +417,18 @@ void TestOpcUaAuthIntegration::expiredServerCertificateIsATrustDecision()
     QVERIFY2(waitForState(service, OpcUaConnectionState::Connected, 20000),
              qPrintable(service.lastError()));
 
+    // open62541 1.5 checks validity dates only after the chain is trusted.
+    QVERIFY2(initialTrust.lastMessage.contains(QStringLiteral("BadCertificateUntrusted")),
+             qPrintable(initialTrust.lastMessage));
+    service.disconnectFromEndpoint();
+    QVERIFY(waitForState(service, OpcUaConnectionState::Disconnected, 10000));
+
+    AcceptingTrustDecider decider(CertificateTrustDecision::TrustOnce);
+    service.setCertificateTrustDecider(&decider);
+    service.connectToEndpoint(profile, QString(), QString());
+    QVERIFY2(waitForState(service, OpcUaConnectionState::Connected, 20000),
+             qPrintable(service.lastError()));
+    QCOMPARE(decider.lastCertificate, initialTrust.lastCertificate);
     QVERIFY2(!decider.lastCertificate.isEmpty(),
              "The expired server certificate was never presented for a trust decision.");
     QVERIFY2(decider.lastMessage.contains(QStringLiteral("Certificate validation")),

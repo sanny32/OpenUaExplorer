@@ -136,6 +136,13 @@ function(ouaexp_add_ui_test test_name source_file)
     target_link_libraries(${test_name} PRIVATE ouaexp_ui)
 endfunction()
 
+add_test(NAME ouaexp_open62541_sdk
+    COMMAND ${CMAKE_COMMAND}
+        "-DSDK_DIR=${QTOPCUA_SOURCE_DIR}/src/3rdparty/open62541"
+        "-DEXPECTED_VERSION=${OPCUA_OPEN62541_VERSION}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/test_open62541_sdk.cmake")
+set_tests_properties(ouaexp_open62541_sdk PROPERTIES LABELS ouaexp)
+
 include("${PROJECT_SOURCE_DIR}/cmake/tests_unit.cmake")
 include("${PROJECT_SOURCE_DIR}/cmake/tests_ui.cmake")
 if(LINUX)

@@ -246,7 +246,7 @@ void DataAccessModule::releaseSubscriber(const QObject *subscriber)
     _trackedSubscribers.remove(subscriber);
     QStringList affectedNodes;
     for (auto it = _nodeSubscribers.begin(); it != _nodeSubscribers.end(); ) {
-        if (it.value().remove(subscriber) > 0)
+        if (it.value().remove(subscriber))
             affectedNodes.append(it.key());
         if (it.value().isEmpty())
             it = _nodeSubscribers.erase(it);
@@ -270,7 +270,7 @@ void DataAccessModule::reconcileNodes(const QStringList &nodeIds)
     for (const QString &nodeId : nodeIds) {
         const auto it = _nodeSubscribers.constFind(nodeId);
         if (it == _nodeSubscribers.cend() || it.value().isEmpty()) {
-            if (_requestedIntervals.remove(nodeId) > 0) {
+            if (_requestedIntervals.remove(nodeId)) {
                 qCInfo(lcDataAccess).noquote()
                     << tr("Disabling monitoring for node '%1'.").arg(nodeId);
                 _backend->unsubscribe(nodeId);
