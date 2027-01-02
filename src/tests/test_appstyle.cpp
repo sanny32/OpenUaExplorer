@@ -21,6 +21,7 @@
 #include <QStyleFactory>
 #include <QStyleOptionDockWidget>
 #include <QStyleOptionFocusRect>
+#include <QStyleOptionMenuItem>
 #include <QTableView>
 #include <QTabBar>
 #include <QTabWidget>
@@ -47,6 +48,8 @@ class TestAppStyle : public QObject
     Q_OBJECT
 
 private slots:
+    void darkToolbarSeparators();
+    void darkMenuSeparatorMatchesToolbar();
     void headerSeparators_data();
     void headerSeparators();
     void dockWidgetTitleUsesBoldTextAndDistinctBackground_data();
@@ -490,6 +493,65 @@ void TestAppStyle::autoRaiseToolButtonsHaveNoMacBezel()
 }
 
 #endif // HAVE_QLEMENTINE_APP_STYLE
+
+///
+/// \brief Disabled menu separators retain the toolbar line color and thickness.
+///
+void TestAppStyle::darkMenuSeparatorMatchesToolbar()
+{
+    AppStyle style(QStringLiteral("fusion"));
+    QImage image(80, 32, QImage::Format_RGB32);
+    const QColor background(30, 30, 30);
+    image.fill(background);
+    QPainter painter(&image);
+    QStyleOption toolbar;
+    toolbar.rect = QRect(0, 0, 80, 9);
+    toolbar.palette.setColor(QPalette::Window, background);
+    toolbar.palette.setColor(QPalette::WindowText, Qt::white);
+    style.drawPrimitive(QStyle::PE_IndicatorToolBarSeparator, &toolbar, &painter, nullptr);
+
+    QStyleOptionMenuItem item;
+    item.menuItemType = QStyleOptionMenuItem::Separator;
+    item.rect = QRect(0, 16, 80, 6);
+    item.palette = toolbar.palette;
+    item.palette.setColor(QPalette::Disabled, QPalette::WindowText, Qt::gray);
+    item.palette.setCurrentColorGroup(QPalette::Disabled);
+    style.drawControl(QStyle::CE_MenuItem, &item, &painter, nullptr);
+    painter.end();
+
+    const QPoint center = item.rect.center();
+    QCOMPARE(image.pixelColor(center), image.pixelColor(toolbar.rect.center()));
+    QCOMPARE(image.pixelColor(center + QPoint(30, 0)), image.pixelColor(center));
+    QCOMPARE(image.pixelColor(center + QPoint(0, 1)), background);
+}
+
+///
+/// \brief Dark toolbar separators remain visible with either toolbar orientation.
+///
+void TestAppStyle::darkToolbarSeparators()
+{
+    AppStyle style(QStringLiteral("fusion"));
+    const QColor background(30, 30, 30);
+    for (bool horizontal : {true, false}) {
+        QImage image(horizontal ? QSize(9, 48) : QSize(48, 9), QImage::Format_RGB32);
+        image.fill(background);
+        QStyleOption option;
+        option.rect = image.rect();
+        option.state.setFlag(QStyle::State_Horizontal, horizontal);
+        option.palette.setColor(QPalette::Window, background);
+        option.palette.setColor(QPalette::WindowText, Qt::white);
+        QPainter painter(&image);
+        style.drawPrimitive(QStyle::PE_IndicatorToolBarSeparator, &option, &painter, nullptr);
+        painter.end();
+
+        const QPoint center = image.rect().center();
+        const QPoint axis = horizontal ? QPoint(0, 1) : QPoint(1, 0);
+        QVERIFY(image.pixelColor(center).lightness() > background.lightness() + 40);
+        QCOMPARE(image.pixelColor(center + axis * 10), image.pixelColor(center));
+        QCOMPARE(image.pixelColor(center + axis * 22), background);
+        QCOMPARE(image.pixelColor(center + QPoint(axis.y(), axis.x())), background);
+    }
+}
 
 ///
 /// \brief Exercises both Qlementine styles at standard and Retina pixel densities.

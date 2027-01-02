@@ -50,7 +50,7 @@ public:
                            const QWidget *widget = nullptr) const override;
 
     ///
-    /// \brief Draws item-view controls with system selection and neutral hover fills.
+    /// \brief Draws dark menu separators and custom item-view selection and hover fills.
     /// \param element Control element to render.
     /// \param option Style option carrying the element state.
     /// \param painter Painter to draw with.

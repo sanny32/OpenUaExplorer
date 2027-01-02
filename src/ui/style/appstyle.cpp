@@ -23,6 +23,26 @@
 #include "widgets/themedtoolbutton.h"
 
 ///
+/// \brief Paints a centered separator on dark backgrounds and leaves light palettes to the base style.
+/// \return Whether the separator was painted.
+///
+static bool paintDarkSeparator(const QStyleOption &option, QPainter &painter, bool menu)
+{
+    QColor line = option.palette.color(QPalette::Active, QPalette::WindowText);
+    if (option.palette.color(QPalette::Active, QPalette::Window).lightness() >= line.lightness())
+        return false;
+
+    const bool vertical = !menu && (option.state & QStyle::State_Horizontal);
+    const int length = vertical ? option.rect.height() : option.rect.width();
+    const int span = menu ? length : length - 2 * (length / 6);
+    QRect rect(0, 0, vertical ? 1 : span, vertical ? span : 1);
+    rect.moveCenter(option.rect.center());
+    line.setAlphaF(0.3);
+    painter.fillRect(rect, line);
+    return true;
+}
+
+///
 /// \brief Creates the base style to proxy, falling back to the application style.
 /// \param baseStyleName Base style name to create.
 /// \return Created style for the name, or the current application style.
@@ -198,7 +218,7 @@ bool AppStyle::usesNativeItemStateOverride(const QWidget *widget) const
 }
 
 ///
-/// \brief Draws item-view controls with system selection and neutral hover fills.
+/// \brief Draws dark menu separators and custom item-view selection and hover fills.
 /// \param element Control element to render.
 /// \param option Style option carrying the element state.
 /// \param painter Painter to draw with.
@@ -207,6 +227,13 @@ bool AppStyle::usesNativeItemStateOverride(const QWidget *widget) const
 void AppStyle::drawControl(ControlElement element, const QStyleOption *option,
                            QPainter *painter, const QWidget *widget) const
 {
+    if (element == CE_MenuItem) {
+        const auto *item = qstyleoption_cast<const QStyleOptionMenuItem *>(option);
+        if (item && item->menuItemType == QStyleOptionMenuItem::Separator
+            && item->text.isEmpty() && item->icon.isNull() && paintDarkSeparator(*item, *painter, true))
+            return;
+    }
+
     QStyleOptionViewItem focusless;
     const QStyleOption *drawOption = option;
     if (element == CE_ItemViewItem && qobject_cast<const QAbstractItemView *>(widget)) {
@@ -241,6 +268,9 @@ void AppStyle::drawControl(ControlElement element, const QStyleOption *option,
 void AppStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *option,
                              QPainter *painter, const QWidget *widget) const
 {
+    if (element == PE_IndicatorToolBarSeparator && option && paintDarkSeparator(*option, *painter, false))
+        return;
+
     if (element == PE_FrameFocusRect && paintsItemView(widget, painter)) {
         return;
     }
