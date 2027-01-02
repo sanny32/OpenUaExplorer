@@ -58,14 +58,14 @@ inline QIcon selectableThemed(const QString &icon)
 
 ///
 /// \brief Builds the platform-specific application icon.
-/// \return Linux application artwork or the existing themed icon on other platforms.
+/// \return The same platform icon for both color schemes.
 ///
 inline QIcon application()
 {
 #ifdef Q_OS_LINUX
     return QIcon(QStringLiteral(":/icons/linux/app.svg"));
 #else
-    return themed(QStringLiteral("app.ico"));
+    return QIcon(QStringLiteral(":/app.ico"));
 #endif
 }
 

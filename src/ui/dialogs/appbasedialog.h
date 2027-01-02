@@ -22,7 +22,7 @@ class AppBaseDialog : public QDialog
 
 public:
     ///
-    /// \brief Constructs the dialog and keeps its window icon in sync with the colour scheme.
+    /// \brief Constructs the dialog with the application icon.
     /// \param parent Parent widget.
     ///
     explicit AppBaseDialog(QWidget *parent = nullptr);
@@ -30,11 +30,9 @@ public:
 protected:
     void setupButtonBar(QWidget *contentArea, DialogButtonBar *buttonBar);
     bool event(QEvent *event) override;
-    void changeEvent(QEvent *event) override;
     void showEvent(QShowEvent *event) override;
 
 private:
-    void updateWindowIcon();
     void clearInitialButtonBarFocus();
     bool hasTabFocusableContent() const;
 

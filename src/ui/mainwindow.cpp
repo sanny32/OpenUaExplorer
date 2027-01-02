@@ -163,16 +163,14 @@ MainWindow::~MainWindow()
 }
 
 ///
-/// \brief Re-applies the themed window icon when the palette changes.
+/// \brief Retranslates the window and its coordinators after a language change.
 /// \param event Change event being handled.
 ///
 void MainWindow::changeEvent(QEvent *event)
 {
     QMainWindow::changeEvent(event);
 
-    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::ApplicationPaletteChange) {
-        setWindowIcon(AppIcons::application());
-    } else if (event->type() == QEvent::LanguageChange) {
+    if (event->type() == QEvent::LanguageChange) {
         ui->retranslateUi(this);
         if (_featureManager)
             _featureManager->retranslate();
@@ -1075,7 +1073,7 @@ void MainWindow::initializeAddressSpace()
 }
 
 ///
-/// \brief Binds themed icons to the window and its actions.
+/// \brief Sets the window icon and binds themed action icons.
 ///
 void MainWindow::bindIcons()
 {

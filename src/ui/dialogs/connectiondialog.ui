@@ -13,10 +13,6 @@
   <property name="windowTitle">
    <string>Connect to OPC UA Server</string>
   </property>
-  <property name="windowIcon">
-   <iconset>
-    <normaloff>:/app.ico</normaloff>:/app.ico</iconset>
-  </property>
   <layout class="QVBoxLayout" name="outerLayout">
    <property name="spacing">
     <number>0</number>

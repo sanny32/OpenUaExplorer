@@ -24,7 +24,7 @@ qt_add_translations(${PROJECT_NAME}
 if(WIN32)
     ouaexp_configure_target_windows(${PROJECT_NAME}
         "${CMAKE_CURRENT_SOURCE_DIR}/ouaexp.rc.in"
-        "${CMAKE_CURRENT_SOURCE_DIR}/res/icons/light/app.ico"
+        "${CMAKE_CURRENT_SOURCE_DIR}/res/icons/app.ico"
         "${CMAKE_CURRENT_SOURCE_DIR}/res/icons/mime/file-ouas.ico"
     )
 elseif(APPLE)

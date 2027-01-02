@@ -45,7 +45,7 @@ DialogAbout::DialogAbout(QWidget *parent)
 {
     ui->setupUi(this);
     setupButtonBar(ui->contentArea, ui->buttonBar);
-    ui->logoLabel->setIcon("app", QSize(128, 128));
+    ui->logoLabel->setPixmap(AppIcons::application().pixmap(128, 128));
     ui->illustrationLabel->setIcon("automation.png", QSize(360, 180));
 
     setupLayout();

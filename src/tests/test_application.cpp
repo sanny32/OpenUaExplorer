@@ -65,10 +65,25 @@ void TestApplication::applicationIconMatchesPlatform()
 #ifdef Q_OS_LINUX
     const QIcon expected(QStringLiteral(":/icons/linux/app.svg"));
 #else
-    const QIcon expected(QString(":/icons/%1/app.ico")
-                             .arg(AppIcons::isDarkTheme() ? "dark" : "light"));
+    const QIcon expected(QStringLiteral(":/app.ico"));
 #endif
     const QSize size(64, 64);
+    const QImage artwork = QIcon(QStringLiteral(":/icons/linux/app.svg")).pixmap(size, 1.0).toImage();
+    QVERIFY(!artwork.isNull());
+    const QIcon icon(QStringLiteral(":/app.ico"));
+    QVERIFY(icon.availableSizes().contains(size));
+    const QImage image = icon.pixmap(size, 1.0).toImage();
+    QCOMPARE(image.size(), size);
+    QCOMPARE(image.pixelColor(0, 0).alpha(), 0);
+    QCOMPARE(image.pixelColor(32, 8), QColor(Qt::white));
+    for (const QPoint point : {QPoint(11, 24), QPoint(36, 24)}) {
+        const QColor actual = image.pixelColor(point);
+        const QColor reference = artwork.pixelColor(point);
+        // Supersampling the ICO rounds gradient channels differently from Qt SVG.
+        QVERIFY(qAbs(actual.red() - reference.red()) <= 2);
+        QVERIFY(qAbs(actual.green() - reference.green()) <= 2);
+        QVERIFY(qAbs(actual.blue() - reference.blue()) <= 2);
+    }
     QCOMPARE(AppIcons::application().pixmap(size).toImage(), expected.pixmap(size).toImage());
 }
 

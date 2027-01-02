@@ -10,8 +10,6 @@
 #include <QLayout>
 #include <QShowEvent>
 #include <QTimer>
-#include <QGuiApplication>
-#include <QStyleHints>
 
 #include "appicons.h"
 #include "appbasedialog.h"
@@ -22,17 +20,14 @@
 #endif
 
 ///
-/// \brief Constructs the dialog and keeps its window icon in sync with the colour scheme.
+/// \brief Constructs the dialog with the application icon.
 /// \param parent Parent widget.
 ///
 AppBaseDialog::AppBaseDialog(QWidget *parent)
     : QDialog(parent)
 {
     setFocusPolicy(Qt::ClickFocus);
-    updateWindowIcon();
-
-    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged,
-            this, [this](Qt::ColorScheme) { updateWindowIcon(); });
+    setWindowIcon(AppIcons::application());
 }
 
 ///
@@ -72,28 +67,13 @@ bool AppBaseDialog::event(QEvent *event)
 }
 
 ///
-/// \brief Refreshes the window icon when the palette changes.
-/// \param event Change event being handled.
-///
-void AppBaseDialog::changeEvent(QEvent *event)
-{
-    QDialog::changeEvent(event);
-
-    if (event->type() == QEvent::PaletteChange
-        || event->type() == QEvent::ApplicationPaletteChange) {
-        updateWindowIcon();
-    }
-}
-
-///
-/// \brief Refreshes the window icon as the dialog is shown.
+/// \brief Clears initial button focus after the dialog is shown.
 /// \param event Show event being handled.
 ///
 void AppBaseDialog::showEvent(QShowEvent *event)
 {
     _initialActivationHandled = false;
     QDialog::showEvent(event);
-    updateWindowIcon();
     clearInitialButtonBarFocus();
     QTimer::singleShot(0, this, &AppBaseDialog::clearInitialButtonBarFocus);
 
@@ -134,14 +114,6 @@ bool AppBaseDialog::hasTabFocusableContent() const
         }
     }
     return false;
-}
-
-///
-/// \brief Sets the window icon to the themed application icon.
-///
-void AppBaseDialog::updateWindowIcon()
-{
-    setWindowIcon(AppIcons::application());
 }
 
 #include "moc_appbasedialog.cpp"
