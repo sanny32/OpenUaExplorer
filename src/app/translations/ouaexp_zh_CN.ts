@@ -2605,6 +2605,10 @@ Select it again.</source>
         <translation>趋势面板</translation>
     </message>
     <message>
+        <source>Compact View</source>
+        <translation>紧凑视图</translation>
+    </message>
+    <message>
         <source>Reset Layout</source>
         <translation>重置布局</translation>
     </message>

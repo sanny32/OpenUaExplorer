@@ -16,6 +16,7 @@
 #include "settingsstore.h"
 
 namespace {
+constexpr auto compactToolbarKey = "appearance/compactToolbar";
 constexpr auto themeModeKey = "appearance/themeMode";
 constexpr auto timestampModeKey = "appearance/timestampMode";
 constexpr auto languageKey = "appearance/language";
@@ -84,6 +85,29 @@ void AppSettings::setThemeMode(ThemeMode mode)
 {
     SettingsStore settings;
     settings.setValue(QLatin1String(themeModeKey), static_cast<int>(mode));
+}
+
+///
+/// \brief Keeps the first toolbar choice across launches and display changes.
+/// \param suggested Platform and screen default when no preference exists.
+///
+bool AppSettings::initializeCompactToolbar(bool suggested)
+{
+    SettingsStore settings;
+    const auto key = QLatin1String(compactToolbarKey);
+    if (!settings.contains(key))
+        settings.setValue(key, suggested);
+    return settings.value(key, suggested).toBool();
+}
+
+///
+/// \brief Stores the preferred main toolbar mode.
+/// \param compact True for labels beside smaller icons.
+///
+void AppSettings::setCompactToolbar(bool compact)
+{
+    SettingsStore settings;
+    settings.setValue(QLatin1String(compactToolbarKey), compact);
 }
 
 ///

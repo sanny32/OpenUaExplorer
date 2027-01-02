@@ -2,6 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 #include <QAction>
+#include <QLabel>
+#include <QLayout>
+#include <QLineEdit>
+#include <QMenu>
+#include <QScrollArea>
+#include <QScreen>
 #include <QSettings>
 #include <QSplitter>
 #include <QTemporaryDir>
@@ -13,6 +19,9 @@
 #include "mainwindow.h"
 #include "settingsstore.h"
 #include "widgets/dataview.h"
+#include "widgets/favoriteswidget.h"
+#include "widgets/maintoolbar.h"
+#include "widgets/maintoolbutton.h"
 #include "widgets/trendpanelwidget.h"
 
 namespace {
@@ -42,6 +51,9 @@ private slots:
     void initTestCase();
     void cleanup();
 
+    void toolbarDefaultMatchesDisplay();
+    void compactToolbarTogglesAndPersists();
+    void favoritesSpacingFollowsCompactView();
     void centralSplitterSectionsAreNotCollapsible();
     void restoredStateKeepsSectionsUncollapsible();
     void restoredZeroHeightTrendPanelStaysVisible();
@@ -101,6 +113,124 @@ DataView *TestMainWindowLayout::dataView(MainWindow &window) const
 QAction *TestMainWindowLayout::eventsPageAction(MainWindow &window) const
 {
     return window.findChild<QAction *>(QStringLiteral("actionViewEvents"));
+}
+
+///
+/// \brief Checks the platform default with an empty settings store.
+///
+void TestMainWindowLayout::toolbarDefaultMatchesDisplay()
+{
+    MainWindow window;
+    auto *action = window.findChild<QAction *>("actionCompactToolbar");
+    QVERIFY(action);
+#ifdef Q_OS_MACOS
+    QVERIFY(action->isChecked());
+#else
+    QCOMPARE(action->isChecked(), window.screen()->availableGeometry().height() < 900);
+#endif
+}
+
+///
+/// \brief Checks both button layouts and persistence independently of dock restoration.
+///
+void TestMainWindowLayout::compactToolbarTogglesAndPersists()
+{
+    AppSettings().setRestoreLayoutOnStartup(false);
+    AppSettings().setCompactToolbar(false);
+    {
+        MainWindow window;
+        auto *menu = window.findChild<QMenu *>("menuView");
+        auto *action = window.findChild<QAction *>("actionCompactToolbar");
+        auto *toolbar = window.findChild<MainToolBar *>();
+        QVERIFY(menu && action && toolbar);
+        QVERIFY(menu->actions().contains(action));
+        QCOMPARE(action->text(), MainWindow::tr("Compact View"));
+        QVERIFY(action->isCheckable());
+        QVERIFY(!action->isChecked());
+        window.show();
+        QCoreApplication::processEvents();
+        const int fullHeight = toolbar->height();
+        const auto buttons = toolbar->findChildren<MainToolButton *>();
+        QVERIFY(!buttons.isEmpty());
+        QVERIFY(toolbar->favoritesButton());
+        action->trigger();
+        QTRY_VERIFY(toolbar->height() < fullHeight);
+        QEvent languageChange(QEvent::LanguageChange);
+        QCoreApplication::sendEvent(toolbar, &languageChange);
+        for (auto *button : buttons) {
+            QCOMPARE(button->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
+            QCOMPARE(button->iconSize(), QSize(20, 20));
+            QVERIFY(!button->text().isEmpty());
+            QVERIFY(button->isVisible());
+            QVERIFY(button->width() >= button->sizeHint().width());
+            QVERIFY(!button->icon().isNull());
+            QVERIFY(!button->toolTip().isEmpty());
+        }
+        action->trigger();
+        QTRY_COMPARE(toolbar->height(), fullHeight);
+        for (auto *button : buttons) {
+            QCOMPARE(button->toolButtonStyle(), Qt::ToolButtonTextUnderIcon);
+            QCOMPARE(button->iconSize(), QSize(24, 24));
+            QVERIFY(button->minimumWidth() >= MainToolButton::minWidth);
+        }
+        action->trigger();
+    }
+    MainWindow restored;
+    auto *action = restored.findChild<QAction *>("actionCompactToolbar");
+    QVERIFY(action);
+    QVERIFY(action->isChecked());
+    auto *toolbar = restored.findChild<MainToolBar *>();
+    QVERIFY(toolbar);
+    QCOMPARE(toolbar->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
+}
+
+///
+/// \brief Checks that reopening Favorites updates both empty and populated layouts.
+///
+void TestMainWindowLayout::favoritesSpacingFollowsCompactView()
+{
+    AppSettings().setCompactToolbar(false);
+    MainWindow window;
+    window.show();
+    auto *toolbar = window.findChild<MainToolBar *>();
+    auto *action = window.findChild<QAction *>("actionCompactToolbar");
+    auto *popup = window.findChild<FavoritesWidget *>();
+    QVERIFY(toolbar && action && popup);
+    auto *search = popup->findChild<QLineEdit *>("searchEdit");
+    auto *empty = popup->findChild<QLabel *>("emptyLabel");
+    auto *list = popup->findChild<QScrollArea *>("scrollArea");
+    QVERIFY(search && empty && list);
+
+    toolbar->favoritesButton()->click();
+    QVERIFY(popup->isVisible());
+    popup->setFavorites({});
+    const int fullHeight = popup->height();
+    const int searchHeight = search->sizeHint().height();
+    const int margin = empty->margin();
+    const QMargins outer = popup->layout()->contentsMargins();
+    const QList<ConnectionProfile> profiles{ConnectionProfile(), ConnectionProfile()};
+    popup->setFavorites(profiles);
+    const int listHeight = list->height();
+    popup->hide();
+
+    action->trigger();
+    toolbar->favoritesButton()->click();
+    popup->setFavorites({});
+    QVERIFY(popup->height() < fullHeight);
+    QVERIFY(empty->margin() < margin);
+    QVERIFY(popup->layout()->contentsMargins().left() < outer.left());
+    QCOMPARE(search->sizeHint().height(), searchHeight);
+    popup->setFavorites(profiles);
+    QVERIFY(list->height() < listHeight);
+    popup->hide();
+
+    action->trigger();
+    toolbar->favoritesButton()->click();
+    popup->setFavorites({});
+    QCOMPARE(popup->height(), fullHeight);
+    QCOMPARE(popup->layout()->contentsMargins(), outer);
+    popup->setFavorites(profiles);
+    QCOMPARE(list->height(), listHeight);
 }
 
 void TestMainWindowLayout::centralSplitterSectionsAreNotCollapsible()

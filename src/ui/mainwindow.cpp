@@ -14,6 +14,8 @@
 #include <QEvent>
 #include <QFileDialog>
 #include <QMenu>
+#include <QOperatingSystemVersion>
+#include <QScreen>
 #include <QTimer>
 #include <QUrl>
 
@@ -113,6 +115,14 @@ MainWindow::MainWindow(QWidget *parent)
     configureHistoryUi();
 
     ui->mainToolBar->setupFromDesignerActions();
+    const bool compact = AppSettings().initializeCompactToolbar(
+        QOperatingSystemVersion::currentType() == QOperatingSystemVersion::MacOS
+        || screen()->availableGeometry().height() < 900);
+    ui->actionCompactToolbar->setChecked(compact);
+    ui->mainToolBar->setCompact(compact);
+    connect(ui->actionCompactToolbar, &QAction::toggled, ui->mainToolBar, &MainToolBar::setCompact);
+    connect(ui->actionCompactToolbar, &QAction::toggled, this,
+            [](bool enabled) { AppSettings().setCompactToolbar(enabled); });
 
     setupDockOptions();
     bindIcons();

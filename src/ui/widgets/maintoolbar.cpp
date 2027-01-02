@@ -67,17 +67,35 @@ void MainToolBar::setupFromDesignerActions()
 }
 
 ///
-/// \brief Sizes every tracked button to the widest label, keeping them compact.
+/// \brief Switches between horizontal and stacked icon and label layouts.
+/// \param compact True for labels beside smaller icons.
 ///
-/// The width is driven by the actual label advance (not QToolButton::sizeHint,
-/// which pads text-under-icon buttons generously and would look too wide) plus a
-/// small margin, floored at MainToolButton::minWidth. So the row stays tight for
-/// the current labels yet grows just enough to never clip a longer translation.
+void MainToolBar::setCompact(bool compact)
+{
+    setIconSize(compact ? QSize(20, 20) : QSize(24, 24));
+    setToolButtonStyle(compact ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonTextUnderIcon);
+    for (ThemedToolButton *button : std::as_const(_equalWidthButtons)) {
+        button->setToolButtonStyle(toolButtonStyle());
+        button->setIconSize(iconSize());
+        // Qlementine retains the minimum height from the initial button style.
+        button->setMinimumHeight(0);
+    }
+    equalizeButtonWidths();
+}
+
+///
+/// \brief Uses natural widths for inline labels and equal widths for stacked labels.
 ///
 void MainToolBar::equalizeButtonWidths()
 {
-    // Breathing room added around the widest label before it becomes the shared
-    // button width. Tune this alone to make the whole row tighter or roomier.
+    if (toolButtonStyle() == Qt::ToolButtonTextBesideIcon) {
+        for (ThemedToolButton *button : std::as_const(_equalWidthButtons)) {
+            button->setMinimumWidth(0);
+            button->setMaximumWidth(QWIDGETSIZE_MAX);
+        }
+        return;
+    }
+
     constexpr int labelMargin = 6;
 
     int width = MainToolButton::minWidth;

@@ -27,6 +27,7 @@ private slots:
 
     void themeModeDefaultsToSystem();
     void themeModeRoundTrips();
+    void toolbarDefaultIsChosenOnce();
     void timestampModeDefaultsToUtc();
     void timestampModeRoundTrips();
     void windowStateRoundTrips();
@@ -92,6 +93,19 @@ void TestAppSettings::themeModeRoundTrips()
     QCOMPARE(AppSettings().themeMode(), AppSettings::ThemeMode::Dark);
     settings.setThemeMode(AppSettings::ThemeMode::Light);
     QCOMPARE(AppSettings().themeMode(), AppSettings::ThemeMode::Light);
+}
+
+///
+/// \brief A different screen suggestion must not override a saved toolbar mode.
+///
+void TestAppSettings::toolbarDefaultIsChosenOnce()
+{
+    AppSettings settings;
+    QVERIFY(!settings.initializeCompactToolbar(false));
+    QVERIFY(!settings.initializeCompactToolbar(true));
+    settings.setCompactToolbar(true);
+    settings.clearLayout();
+    QVERIFY(settings.initializeCompactToolbar(false));
 }
 
 ///

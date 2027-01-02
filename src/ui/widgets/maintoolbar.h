@@ -39,6 +39,12 @@ public:
     void setupFromDesignerActions();
 
     ///
+    /// \brief Switches between horizontal and stacked icon and label layouts.
+    /// \param compact True for labels beside smaller icons.
+    ///
+    void setCompact(bool compact);
+
+    ///
     /// \brief Gives access to the favourites button.
     /// \return The favourites button.
     ///
@@ -55,7 +61,7 @@ private:
     MainToolButton *addMainButton(QAction *action);
 
     ///
-    /// \brief Sizes every tracked button to the widest button's content width.
+    /// \brief Uses natural widths for inline labels and equal widths for stacked labels.
     ///
     void equalizeButtonWidths();
 

@@ -59,7 +59,8 @@ void FavoritesCoordinator::open(QToolButton *anchor)
         });
     _widget->setCanAddFavorite(
         connected && !active.endpointUrl.isEmpty() && !alreadyFavorite);
-    _widget->showFor(profiles, anchor);
+    const bool compact = anchor && anchor->toolButtonStyle() == Qt::ToolButtonTextBesideIcon;
+    _widget->showFor(profiles, anchor, compact);
 }
 
 ///

@@ -65,8 +65,9 @@ public:
     /// \brief Populates the favourites and shows the widget right-aligned under a widget.
     /// \param favorites Saved connection profiles.
     /// \param anchor Widget the popup is positioned beneath.
+    /// \param compact True to reduce spacing in the popup and its cards.
     ///
-    void showFor(const QList<ConnectionProfile> &favorites, QWidget *anchor);
+    void showFor(const QList<ConnectionProfile> &favorites, QWidget *anchor, bool compact);
 
 signals:
     ///
@@ -136,6 +137,7 @@ private:
     Ui::FavoritesWidget *ui;
     QList<ConnectionProfile> _favorites;
 
+    bool _compact = false;
     bool _refreshingTheme = false;
     QWidget *_dropIndicator = nullptr;
     QLabel *_dragPreview = nullptr;

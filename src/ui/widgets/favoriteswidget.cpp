@@ -95,8 +95,9 @@ void FavoritesWidget::applyStyling()
                                       .arg(AppColors::titleText().name()));
     ui->subtitleLabel->setStyleSheet(QStringLiteral("color: %1;")
                                          .arg(AppColors::subtitleText().name()));
-    ui->emptyLabel->setStyleSheet(QStringLiteral("color: %1; padding: 24px;")
-                                      .arg(AppColors::subtitleText().name()));
+    QPalette emptyPalette = ui->emptyLabel->palette();
+    emptyPalette.setColor(QPalette::WindowText, AppColors::subtitleText());
+    ui->emptyLabel->setPalette(emptyPalette);
     ui->addButton->setStyleSheet(QStringLiteral(
         "QPushButton { background: %1; color: %2; border: 1px solid %3; border-radius: 6px;"
         " padding: 6px 12px; } QPushButton:hover { background: %4; }"
@@ -167,9 +168,17 @@ void FavoritesWidget::setCanAddFavorite(bool enabled)
 /// \brief Populates the favourites and shows the widget right-aligned under a widget.
 /// \param favorites Saved connection profiles.
 /// \param anchor Widget the popup is positioned beneath.
+/// \param compact True to reduce spacing in the popup and its cards.
 ///
-void FavoritesWidget::showFor(const QList<ConnectionProfile> &favorites, QWidget *anchor)
+void FavoritesWidget::showFor(const QList<ConnectionProfile> &favorites, QWidget *anchor, bool compact)
 {
+    _compact = compact;
+    ui->rootLayout->setContentsMargins(compact ? QMargins(8, 6, 8, 6) : QMargins(16, 14, 16, 14));
+    ui->rootLayout->setSpacing(compact ? 5 : 10);
+    ui->headerLayout->setSpacing(compact ? 4 : 8);
+    ui->searchLayout->setSpacing(compact ? 4 : 8);
+    ui->listLayout->setSpacing(compact ? 4 : 8);
+    ui->emptyLabel->setMargin(compact ? 8 : 24);
     setFixedWidth(widgetWidth);
     setFavorites(favorites);
 
@@ -306,8 +315,8 @@ QWidget *FavoritesWidget::createCard(const ConnectionProfile &favorite)
     });
 
     auto *cardLayout = new QHBoxLayout(card);
-    cardLayout->setContentsMargins(12, 10, 12, 10);
-    cardLayout->setSpacing(12);
+    cardLayout->setContentsMargins(_compact ? QMargins(6, 5, 6, 5) : QMargins(12, 10, 12, 10));
+    cardLayout->setSpacing(_compact ? 6 : 12);
     cardLayout->addWidget(star);
     cardLayout->addLayout(textColumn, 1);
     cardLayout->addWidget(connectButton);

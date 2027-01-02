@@ -197,6 +197,18 @@ public:
     void setThemeMode(ThemeMode mode);
 
     ///
+    /// \brief Keeps the first toolbar choice across launches and display changes.
+    /// \param suggested Platform and screen default when no preference exists.
+    ///
+    bool initializeCompactToolbar(bool suggested);
+
+    ///
+    /// \brief Stores the preferred main toolbar mode.
+    /// \param compact True for labels beside smaller icons.
+    ///
+    void setCompactToolbar(bool compact);
+
+    ///
     /// \brief Returns the stored OPC UA timestamp display preference.
     /// \return Saved timestamp mode, or TimestampMode::Utc when none is stored.
     ///

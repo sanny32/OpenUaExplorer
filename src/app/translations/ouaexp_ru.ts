@@ -2617,6 +2617,10 @@ Select it again.</source>
         <translation>Панель трендов</translation>
     </message>
     <message>
+        <source>Compact View</source>
+        <translation>Компактный вид</translation>
+    </message>
+    <message>
         <source>Reset Layout</source>
         <translation>Сбросить компоновку</translation>
     </message>

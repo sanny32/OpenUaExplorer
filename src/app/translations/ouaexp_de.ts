@@ -2611,6 +2611,10 @@ Wählen Sie ihn erneut aus.</translation>
         <translation>Trendfenster</translation>
     </message>
     <message>
+        <source>Compact View</source>
+        <translation>Kompakte Ansicht</translation>
+    </message>
+    <message>
         <source>Reset Layout</source>
         <translation>Layout zurücksetzen</translation>
     </message>

@@ -87,6 +87,7 @@
      <addaction name="separator"/>
     <addaction name="actionViewTrendPanel"/>
     <addaction name="separator"/>
+    <addaction name="actionCompactToolbar"/>
     <addaction name="actionResetLayout"/>
    </widget>
    <widget class="QMenu" name="menuServer">
@@ -404,6 +405,14 @@
    </property>
    <property name="text">
     <string>Trend Panel</string>
+   </property>
+  </action>
+  <action name="actionCompactToolbar">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Compact View</string>
    </property>
   </action>
   <action name="actionResetLayout">
