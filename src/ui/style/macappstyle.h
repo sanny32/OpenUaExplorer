@@ -40,6 +40,16 @@ public:
                      QPainter* painter, const QWidget* widget = nullptr) const override;
 
     ///
+    /// \brief Keeps both actions of a split tool button inside one rounded frame.
+    /// \param control Complex control to render.
+    /// \param option Style option carrying the control state.
+    /// \param painter Painter to draw with.
+    /// \param widget Widget the control belongs to.
+    ///
+    void drawComplexControl(ComplexControl control, const QStyleOptionComplex* option,
+                            QPainter* painter, const QWidget* widget = nullptr) const override;
+
+    ///
     /// \brief Draws an outlined bezel behind opted-in tool buttons; auto-raise buttons and
     ///        everything else defer to the base style.
     /// \param element Primitive element to render.

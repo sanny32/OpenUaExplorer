@@ -12,6 +12,7 @@
 #include <QHeaderView>
 #include <QImage>
 #include <QItemSelectionModel>
+#include <QMenu>
 #include <QPainter>
 #include <QPalette>
 #include <QSet>
@@ -40,6 +41,7 @@ class TestAppStyle : public QObject
     Q_OBJECT
 
 private slots:
+    void macSplitButtonSharesOneBezel();
     void mutedLabelSurvivesPolish();
     void centeredCellsKeepTheModelForeground();
     void autoRaiseToolButtonsHaveNoMacBezel();
@@ -435,6 +437,35 @@ void TestAppStyle::autoRaiseToolButtonsHaveNoMacBezel()
 }
 
 #endif // HAVE_QLEMENTINE_APP_STYLE
+
+///
+/// \brief The menu arrow shares both the fill and outer border of the main action.
+///
+void TestAppStyle::macSplitButtonSharesOneBezel()
+{
+#if defined(HAVE_QLEMENTINE_APP_STYLE)
+    MacAppStyle style;
+    ThemedToolButton button;
+    QMenu menu;
+    button.setStyle(&style);
+    button.setMenu(&menu);
+    button.setPopupMode(QToolButton::MenuButtonPopup);
+    button.setIconSize(QSize(16, 16));
+    button.resize(100, 30);
+
+    for (bool enabled : {true, false}) {
+        button.setEnabled(enabled);
+        QImage image(button.size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        button.render(&image, QPoint(), QRegion(), QWidget::DrawChildren);
+        for (int y : {0, 3, 26, 29})
+            QCOMPARE(image.pixel(89, y), image.pixel(40, y));
+        QVERIFY(distinctColorCount(image.copy(83, 8, 13, 14)) > 1);
+    }
+#else
+    QSKIP("Built without the Qlementine application style.");
+#endif
+}
 
 ///
 /// \brief The application style must preserve secondary text when a hidden label is first shown.

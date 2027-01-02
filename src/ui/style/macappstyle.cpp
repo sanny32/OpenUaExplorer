@@ -15,6 +15,9 @@
 #include "widgets/maintoolbutton.h"
 #include "widgets/themedtoolbutton.h"
 
+#include <oclero/qlementine/utils/PrimitiveUtils.hpp>
+#include <oclero/qlementine/utils/StateUtils.hpp>
+
 #include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QBrush>
@@ -193,6 +196,58 @@ void MacAppStyle::drawControl(ControlElement element, const QStyleOption* option
     }
 
     QlementineAppStyle::drawControl(element, option, painter, widget);
+}
+
+///
+/// \brief Keeps both actions of a split tool button inside one rounded frame.
+/// \param control Complex control to render.
+/// \param option Style option carrying the control state.
+/// \param painter Painter to draw with.
+/// \param widget Widget the control belongs to.
+///
+void MacAppStyle::drawComplexControl(ComplexControl control, const QStyleOptionComplex* option,
+                                     QPainter* painter, const QWidget* widget) const
+{
+    const auto* tool = qstyleoption_cast<const QStyleOptionToolButton*>(option);
+    const auto* button = qobject_cast<const ThemedToolButton*>(widget);
+    if (control != CC_ToolButton || !tool || !button || button->autoRaise()
+        || qobject_cast<const MainToolButton*>(widget) || tool->state.testFlag(State_On)
+        || !tool->features.testFlag(QStyleOptionToolButton::HasMenu)
+        || !tool->features.testFlag(QStyleOptionToolButton::MenuButtonPopup)) {
+        QlementineAppStyle::drawComplexControl(control, option, painter, widget);
+        return;
+    }
+
+    const QRect action = subControlRect(control, tool, SC_ToolButton, widget);
+    const QRect menu = subControlRect(control, tool, SC_ToolButtonMenu, widget);
+    const bool menuActive = tool->activeSubControls.testFlag(SC_ToolButtonMenu);
+    QStyleOptionToolButton idle(*tool);
+    idle.state &= ~(State_MouseOver | State_Sunken);
+
+    drawOutlinedToolButton(&idle, painter);
+    if (tool->state != idle.state) {
+        painter->save();
+        painter->setClipRect(menuActive ? menu : action, Qt::IntersectClip);
+        drawOutlinedToolButton(tool, painter);
+        painter->restore();
+    }
+
+    QStyleOptionToolButton label(menuActive ? idle : *tool);
+    label.rect = action;
+    drawControl(CE_ToolButtonLabel, &label, painter, widget);
+
+    using namespace oclero::qlementine;
+    const auto mouse = getMouseState(menuActive ? tool->state : idle.state);
+    const QRect arrow = alignedRect(tool->direction, Qt::AlignCenter, theme().iconSize, menu);
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(QPen(toolButtonSeparatorColor(mouse, ColorRole::Secondary), theme().borderWidth));
+    painter->drawLine(menu.topLeft() + QPoint(0, 4), menu.bottomLeft() - QPoint(0, 4));
+    painter->setBrush(Qt::NoBrush);
+    painter->setPen(QPen(toolButtonForegroundColor(mouse, ColorRole::Secondary),
+                         1.0, Qt::SolidLine, Qt::RoundCap));
+    painter->drawPath(getMenuIndicatorPath(arrow));
+    painter->restore();
 }
 
 ///
