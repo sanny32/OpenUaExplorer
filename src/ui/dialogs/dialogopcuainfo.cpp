@@ -310,6 +310,10 @@ QStringList DialogOpcUaInfo::fallbackSecurityPolicies()
         QStringLiteral("Basic256Sha256"),
         QStringLiteral("Aes128_Sha256_RsaOaep"),
         QStringLiteral("Aes256_Sha256_RsaPss"),
+        QStringLiteral("ECC_nistP256"),
+        QStringLiteral("ECC_nistP384"),
+        QStringLiteral("ECC_nistP256_AesGcm"),
+        QStringLiteral("ECC_nistP256_ChaChaPoly"),
     };
 }
 

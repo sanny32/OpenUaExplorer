@@ -19,11 +19,16 @@ namespace {
 ///
 int policyStrength(const QString &policy)
 {
+    if (policy.compare(QStringLiteral("ECC_nistP256_AesGcm"), Qt::CaseInsensitive) == 0
+        || policy.compare(QStringLiteral("ECC_nistP256_ChaChaPoly"), Qt::CaseInsensitive) == 0)
+        return 7;
     if (policy.compare(QStringLiteral("Aes256_Sha256_RsaPss"), Qt::CaseInsensitive) == 0)
         return 6;
     if (policy.compare(QStringLiteral("Aes128_Sha256_RsaOaep"), Qt::CaseInsensitive) == 0)
         return 5;
-    if (policy.compare(QStringLiteral("Basic256Sha256"), Qt::CaseInsensitive) == 0)
+    if (policy.compare(QStringLiteral("Basic256Sha256"), Qt::CaseInsensitive) == 0
+        || policy.compare(QStringLiteral("ECC_nistP256"), Qt::CaseInsensitive) == 0
+        || policy.compare(QStringLiteral("ECC_nistP384"), Qt::CaseInsensitive) == 0)
         return 4;
     if (policy.compare(QStringLiteral("Basic256"), Qt::CaseInsensitive) == 0)
         return 3;

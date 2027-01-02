@@ -1,0 +1,47 @@
+--- a/src/plugins/opcua/open62541/qopen62541backend.cpp
++++ b/src/plugins/opcua/open62541/qopen62541backend.cpp
+@@ -2294,4 +2294,16 @@
+             result = UA_SecurityPolicy_Aes256Sha256RsaPss(&conf->securityPolicies[conf->securityPoliciesSize++],
+                                                           cert, key, conf->logging);
++        else if (policy == QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256"))
++            result = UA_SecurityPolicy_EccNistP256(&conf->securityPolicies[conf->securityPoliciesSize++],
++                UA_APPLICATIONTYPE_CLIENT, cert, key, conf->logging);
++        else if (policy == QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384"))
++            result = UA_SecurityPolicy_EccNistP384(&conf->securityPolicies[conf->securityPoliciesSize++],
++                UA_APPLICATIONTYPE_CLIENT, cert, key, conf->logging);
++        else if (policy == QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256_ChaChaPoly"))
++            result = UA_SecurityPolicy_EccNistP256ChaChaPoly(&conf->securityPolicies[conf->securityPoliciesSize++],
++                UA_APPLICATIONTYPE_CLIENT, cert, key, conf->logging);
++        else if (policy == QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256_AesGcm"))
++            result = UA_SecurityPolicy_EccNistP256AesGcm(&conf->securityPolicies[conf->securityPoliciesSize++],
++                UA_APPLICATIONTYPE_CLIENT, cert, key, conf->logging);
+         else if (policy == Basic256Sha256Policy)
+             result = UA_SecurityPolicy_Basic256Sha256(&conf->securityPolicies[conf->securityPoliciesSize++],
+@@ -2378,4 +2390,16 @@
+             result = UA_SecurityPolicy_Aes256Sha256RsaPss(&conf->authSecurityPolicies[0],
+                                                           cert, key, conf->logging);
++        else if (selectedPolicy == QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256"))
++            result = UA_SecurityPolicy_EccNistP256(&conf->authSecurityPolicies[0],
++                UA_APPLICATIONTYPE_CLIENT, cert, key, conf->logging);
++        else if (selectedPolicy == QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384"))
++            result = UA_SecurityPolicy_EccNistP384(&conf->authSecurityPolicies[0],
++                UA_APPLICATIONTYPE_CLIENT, cert, key, conf->logging);
++        else if (selectedPolicy == QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256_ChaChaPoly"))
++            result = UA_SecurityPolicy_EccNistP256ChaChaPoly(&conf->authSecurityPolicies[0],
++                UA_APPLICATIONTYPE_CLIENT, cert, key, conf->logging);
++        else if (selectedPolicy == QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256_AesGcm"))
++            result = UA_SecurityPolicy_EccNistP256AesGcm(&conf->authSecurityPolicies[0],
++                UA_APPLICATIONTYPE_CLIENT, cert, key, conf->logging);
+         else if (selectedPolicy == Basic256Sha256Policy)
+             result = UA_SecurityPolicy_Basic256Sha256(&conf->authSecurityPolicies[0],
+--- a/src/plugins/opcua/open62541/qopen62541client.cpp
++++ b/src/plugins/opcua/open62541/qopen62541client.cpp
+@@ -216,4 +216,8 @@
+     result.append("http://opcfoundation.org/UA/SecurityPolicy#Basic256Sha256");
+     result.append("http://opcfoundation.org/UA/SecurityPolicy#Aes256_Sha256_RsaPss");
++    result.append(QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256"));
++    result.append(QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384"));
++    result.append(QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256_ChaChaPoly"));
++    result.append(QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256_AesGcm"));
+ #endif
+ 

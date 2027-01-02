@@ -212,7 +212,14 @@ void TestDialogOpcUaInfo::openingAlongsideActiveConnectionManagerDoesNotCrash()
     QVERIFY(manager.prepareDiscovery(backends.first()));
     {
         DialogOpcUaInfo dialog;
-        QVERIFY(!dialog.supportedSecurityPolicies().isEmpty());
+        const auto policies = dialog.supportedSecurityPolicies();
+        QVERIFY(!policies.isEmpty());
+        if (backends.first() == QStringLiteral("open62541")) {
+            QVERIFY(policies.contains(QStringLiteral("ECC_nistP256")));
+            QVERIFY(policies.contains(QStringLiteral("ECC_nistP384")));
+            QVERIFY(policies.contains(QStringLiteral("ECC_nistP256_AesGcm")));
+            QVERIFY(policies.contains(QStringLiteral("ECC_nistP256_ChaChaPoly")));
+        }
     }
 }
 

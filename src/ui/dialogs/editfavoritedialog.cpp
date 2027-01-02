@@ -41,6 +41,10 @@ constexpr SecurityOption securityOptions[] = {
     {"Basic256Sha256", 2}, {"Basic256Sha256", 3},
     {"Aes128_Sha256_RsaOaep", 2}, {"Aes128_Sha256_RsaOaep", 3},
     {"Aes256_Sha256_RsaPss", 2}, {"Aes256_Sha256_RsaPss", 3},
+    {"ECC_nistP256", 2}, {"ECC_nistP256", 3},
+    {"ECC_nistP384", 2}, {"ECC_nistP384", 3},
+    {"ECC_nistP256_AesGcm", 2}, {"ECC_nistP256_AesGcm", 3},
+    {"ECC_nistP256_ChaChaPoly", 2}, {"ECC_nistP256_ChaChaPoly", 3},
 };
 
 ///

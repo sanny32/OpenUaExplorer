@@ -297,6 +297,15 @@ void TestConnectionData::endpointModelRanksPolicyStrengths()
              QStringLiteral("Basic128Rsa15"));
     QCOMPARE(model.data(model.index(2, 0), EndpointModel::PolicyRole).toString(),
              QStringLiteral("FuturePolicy"));
+
+    model.setEndpoints({make(QStringLiteral("ECC_nistP256")),
+                        make(QStringLiteral("Aes256_Sha256_RsaPss")),
+                        make(QStringLiteral("ECC_nistP384")),
+                        make(QStringLiteral("ECC_nistP256_AesGcm"))});
+    QCOMPARE(model.data(model.index(0, 0), EndpointModel::PolicyRole).toString(),
+             QStringLiteral("ECC_nistP256_AesGcm"));
+    QCOMPARE(model.data(model.index(1, 0), EndpointModel::PolicyRole).toString(),
+             QStringLiteral("Aes256_Sha256_RsaPss"));
 }
 
 void TestConnectionData::certificateStatusCoversDateBoundaries()

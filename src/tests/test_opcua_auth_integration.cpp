@@ -126,10 +126,12 @@ private slots:
     void certificateAuthenticationConnectsAndReads();
     void certificateAuthenticationRejectsUntrustedCertificate();
     void expiredServerCertificateIsATrustDecision();
+    void eccSecureChannel_data();
+    void eccSecureChannel();
 
 private:
     bool discoverEndpoint(OpcUaBackend &service, const QString &url,
-                          EndpointInfo *endpoint, bool secured);
+                          EndpointInfo *endpoint, const QString &policy);
     bool generateClientCertificate(QString *certificateFile, QString *privateKeyFile);
     bool startUsernameServer(QString *skipReason);
 
@@ -137,15 +139,15 @@ private:
 };
 
 ///
-/// \brief Discovers endpoints and selects the unsecured or the Basic256Sha256 one.
+/// \brief Discovers endpoints and selects the requested security policy.
 /// \param service Backend to discover with.
 /// \param url Discovery URL.
 /// \param endpoint Receives the selected endpoint.
-/// \param secured Whether to select the SignAndEncrypt endpoint instead of the open one.
+/// \param policy Short policy name, or None for an unsecured endpoint.
 /// \return True when a matching endpoint was advertised.
 ///
 bool TestOpcUaAuthIntegration::discoverEndpoint(OpcUaBackend &service, const QString &url,
-                                                EndpointInfo *endpoint, bool secured)
+                                                EndpointInfo *endpoint, const QString &policy)
 {
     QSignalSpy discoverSpy(&service, &OpcUaBackend::endpointsDiscovered);
     service.discoverEndpoints(url, QStringLiteral("open62541"), 10000);
@@ -156,11 +158,10 @@ bool TestOpcUaAuthIntegration::discoverEndpoint(OpcUaBackend &service, const QSt
         return false;
 
     const auto endpoints = arguments.at(0).value<QList<EndpointInfo>>();
+    const QString uri = QStringLiteral("http://opcfoundation.org/UA/SecurityPolicy#") + policy;
+    const int mode = policy == QStringLiteral("None") ? 1 : 3;
     for (const EndpointInfo &candidate : endpoints) {
-        const bool isSecured = candidate.securityPolicy.endsWith(QStringLiteral("#Basic256Sha256"))
-            && candidate.securityModeValue == 3;
-        const bool isOpen = candidate.securityPolicy.endsWith(QStringLiteral("#None"));
-        if (secured ? isSecured : isOpen) {
+        if (candidate.securityPolicy == uri && candidate.securityModeValue == mode) {
             *endpoint = candidate;
             return true;
         }
@@ -216,7 +217,7 @@ void TestOpcUaAuthIntegration::usernameAuthenticationConnectsAndReads()
         QSKIP(qPrintable(skipReason));
 
     EndpointInfo endpoint;
-    QVERIFY2(discoverEndpoint(service, _usernameServer.endpoint(), &endpoint, false),
+    QVERIFY2(discoverEndpoint(service, _usernameServer.endpoint(), &endpoint, QStringLiteral("None")),
              "No unsecured endpoint was advertised.");
     QVERIFY2(endpoint.supportsUsername, "The endpoint does not advertise the username token.");
     QVERIFY2(!endpoint.supportsAnonymous, "The endpoint still advertises the anonymous token.");
@@ -256,7 +257,7 @@ void TestOpcUaAuthIntegration::usernameAuthenticationRejectsWrongPassword()
         QSKIP(qPrintable(skipReason));
 
     EndpointInfo endpoint;
-    QVERIFY2(discoverEndpoint(service, _usernameServer.endpoint(), &endpoint, false),
+    QVERIFY2(discoverEndpoint(service, _usernameServer.endpoint(), &endpoint, QStringLiteral("None")),
              "No unsecured endpoint was advertised.");
 
     ConnectionProfile profile;
@@ -297,7 +298,7 @@ void TestOpcUaAuthIntegration::certificateAuthenticationConnectsAndReads()
     service.setCertificateTrustDecider(&decider);
 
     EndpointInfo endpoint;
-    QVERIFY2(discoverEndpoint(service, server.endpoint(), &endpoint, true),
+    QVERIFY2(discoverEndpoint(service, server.endpoint(), &endpoint, QStringLiteral("Basic256Sha256")),
              "No Basic256Sha256 SignAndEncrypt endpoint was advertised.");
     QVERIFY2(endpoint.supportsCertificate, "The endpoint does not advertise the X509 token.");
     QVERIFY2(!endpoint.supportsAnonymous, "The endpoint still advertises the anonymous token.");
@@ -352,7 +353,7 @@ void TestOpcUaAuthIntegration::certificateAuthenticationRejectsUntrustedCertific
     service.setCertificateTrustDecider(&decider);
 
     EndpointInfo endpoint;
-    QVERIFY2(discoverEndpoint(service, server.endpoint(), &endpoint, true),
+    QVERIFY2(discoverEndpoint(service, server.endpoint(), &endpoint, QStringLiteral("Basic256Sha256")),
              "No Basic256Sha256 SignAndEncrypt endpoint was advertised.");
 
     ConnectionProfile profile;
@@ -403,7 +404,7 @@ void TestOpcUaAuthIntegration::expiredServerCertificateIsATrustDecision()
     service.setCertificateTrustDecider(&initialTrust);
 
     EndpointInfo endpoint;
-    QVERIFY2(discoverEndpoint(service, server.endpoint(), &endpoint, true),
+    QVERIFY2(discoverEndpoint(service, server.endpoint(), &endpoint, QStringLiteral("Basic256Sha256")),
              "No Basic256Sha256 SignAndEncrypt endpoint was advertised.");
 
     ConnectionProfile profile;
@@ -436,6 +437,68 @@ void TestOpcUaAuthIntegration::expiredServerCertificateIsATrustDecision()
     QVERIFY2(decider.lastMessage.contains(QStringLiteral("BadCertificateTimeInvalid")),
              qPrintable(decider.lastMessage));
 
+    service.disconnectFromEndpoint();
+    QVERIFY(waitForState(service, OpcUaConnectionState::Disconnected, 10000));
+}
+
+///
+/// \brief Exercises each curve with its matching application identity.
+///
+void TestOpcUaAuthIntegration::eccSecureChannel_data()
+{
+    QTest::addColumn<QString>("policyName");
+    QTest::addColumn<bool>("useRsa");
+    QTest::newRow("RSA rejected") << QStringLiteral("nistP256_AesGcm") << true;
+    QTest::newRow("P256") << QStringLiteral("nistP256") << false;
+    QTest::newRow("AES-GCM") << QStringLiteral("nistP256_AesGcm") << false;
+    QTest::newRow("ChaChaPoly") << QStringLiteral("nistP256_ChaChaPoly") << false;
+    QTest::newRow("P384") << QStringLiteral("nistP384") << false;
+}
+
+///
+/// \brief Requires a signed and encrypted session using the selected ECC policy.
+///
+void TestOpcUaAuthIntegration::eccSecureChannel()
+{
+    QFETCH(QString, policyName);
+    const QString curve = policyName.section(QLatin1Char('_'), 0, 0);
+    const QString url = qEnvironmentVariable("OUAEXP_TEST_ECC_ENDPOINT");
+    const QString dir = qEnvironmentVariable("OUAEXP_TEST_ECC_DIR");
+    if (url.isEmpty() || dir.isEmpty())
+        QSKIP("Set OUAEXP_TEST_ECC_ENDPOINT and OUAEXP_TEST_ECC_DIR with nistP{256,384}.der and .pem files.");
+
+    QtOpcUaBackend service;
+    if (!service.isAvailable())
+        QSKIP("No OPC UA backend is available.");
+
+    AcceptingTrustDecider decider(CertificateTrustDecision::TrustOnce);
+    service.setCertificateTrustDecider(&decider);
+    EndpointInfo endpoint;
+    const QString policy = QStringLiteral("ECC_") + policyName;
+    QVERIFY2(discoverEndpoint(service, url, &endpoint, policy), qPrintable(policy));
+
+    ConnectionProfile profile;
+    profile.endpointUrl = endpoint.endpointUrl;
+    profile.securityMode = endpoint.securityModeValue;
+    profile.securityPolicy = endpoint.securityPolicy;
+    profile.authentication = ConnectionProfile::Authentication::Anonymous;
+    QFETCH(bool, useRsa);
+    if (useRsa) {
+        QVERIFY(generateClientCertificate(&profile.clientCertificateFile, &profile.privateKeyFile));
+    } else {
+        const QString base = dir + QLatin1Char('/') + curve;
+        profile.clientCertificateFile = base + QStringLiteral(".der");
+        profile.privateKeyFile = base + QStringLiteral(".pem");
+    }
+    service.connectToEndpoint(profile, QString(), QString());
+    const bool connected = waitForConnectionResult(service, 20000);
+    if (useRsa) {
+        QVERIFY(!connected);
+        QCOMPARE(service.state(), OpcUaConnectionState::Disconnected);
+        QVERIFY(!service.lastError().isEmpty());
+        return;
+    }
+    QVERIFY2(connected, qPrintable(service.lastError()));
     service.disconnectFromEndpoint();
     QVERIFY(waitForState(service, OpcUaConnectionState::Disconnected, 10000));
 }
