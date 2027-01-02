@@ -466,7 +466,7 @@ private:
 };
 
 ///
-/// \brief Feeds viewport cursor motion to the chart that owns the viewport.
+/// \brief Feeds viewport cursor motion and window deactivation to the chart that owns it.
 ///
 /// The plaque follows the cursor rather than Qt Charts' own hover signal, so the chart
 /// needs the motion itself. The filter never consumes an event: panning and dragging
@@ -476,30 +476,49 @@ class ChartHoverFilter : public QObject
 {
 public:
     ///
-    /// \brief Starts tracking the cursor over a chart viewport.
-    /// \param owner Chart notified of cursor motion.
+    /// \brief Starts tracking cursor motion and deactivation for a chart viewport.
+    /// \param owner Chart notified of cursor motion and hide triggers.
     /// \param viewport Viewport to watch; also takes ownership of the filter.
+    /// \param callout Floating callout window watched for stray leave events.
     ///
-    ChartHoverFilter(QtChartsView *owner, QWidget *viewport)
+    ChartHoverFilter(QtChartsView *owner, QWidget *viewport, QWidget *callout)
         : QObject(viewport)
         , _owner(owner)
+        , _viewport(viewport)
+        , _callout(callout)
     {
         viewport->setMouseTracking(true);
         viewport->installEventFilter(this);
+        callout->installEventFilter(this);
+        if (qApp)
+            qApp->installEventFilter(this);
     }
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
-        if (event->type() == QEvent::MouseMove)
-            _owner->updateHover(static_cast<QMouseEvent *>(event)->position().toPoint());
-        else if (event->type() == QEvent::Leave)
-            _owner->scheduleHideCallout();
+        if (watched == _viewport) {
+            if (event->type() == QEvent::MouseMove)
+                _owner->updateHover(static_cast<QMouseEvent *>(event)->position().toPoint());
+            else if (event->type() == QEvent::Leave || event->type() == QEvent::Hide)
+                _owner->hideCallout();
+        } else if (!_callout->isVisible()) {
+            return QObject::eventFilter(watched, event);
+        } else if (watched == _callout) {
+            if (event->type() == QEvent::Leave && !_viewport->underMouse())
+                _owner->hideCallout();
+        } else if (event->type() == QEvent::ApplicationDeactivate
+                   || ((event->type() == QEvent::WindowDeactivate || event->type() == QEvent::Move)
+                       && watched == _viewport->window())) {
+            _owner->hideCallout();
+        }
         return QObject::eventFilter(watched, event);
     }
 
 private:
     QtChartsView *_owner;
+    QWidget *_viewport;
+    QWidget *_callout;
 };
 
 ///
@@ -545,7 +564,7 @@ QtChartsView::QtChartsView(QWidget *parent)
     _hideTimer->setSingleShot(true);
     QObject::connect(_hideTimer, &QTimer::timeout, _callout, [this]() { hideCallout(); });
 
-    new ChartHoverFilter(this, _view->viewport());
+    _hoverFilter = new ChartHoverFilter(this, _view->viewport(), _callout);
 
     _marker = new QGraphicsEllipseItem(-5.0, -5.0, 10.0, 10.0, _chart);
     _marker->setZValue(11.0);
@@ -553,9 +572,13 @@ QtChartsView::QtChartsView(QWidget *parent)
 }
 
 ///
-/// \brief Destroys the chart view; the embedded widget owns the chart.
+/// \brief Detaches hover tracking before the parent widget destroys the embedded chart view.
 ///
-QtChartsView::~QtChartsView() = default;
+QtChartsView::~QtChartsView()
+{
+    delete _hoverFilter;
+    delete _hideTimer;
+}
 
 QWidget *QtChartsView::widget()
 {
@@ -690,7 +713,7 @@ void QtChartsView::updateHover(const QPoint &viewportPos)
 ///
 void QtChartsView::refreshCallout()
 {
-    if (!_callout->isVisible())
+    if (!_callout->isVisible() || _hideTimer->isActive())
         return;
 
     QLineSeries *series = _series.value(_hoveredSeries);

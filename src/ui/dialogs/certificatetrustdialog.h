@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include <QDialog>
+#include "appbasedialog.h"
 
 namespace Ui {
 class CertificateTrustDialog;
@@ -17,7 +17,7 @@ class CertificateTrustDialog;
 ///
 /// \brief Presents an untrusted server certificate and records the trust decision.
 ///
-class CertificateTrustDialog : public QDialog
+class CertificateTrustDialog : public AppBaseDialog
 {
     Q_OBJECT
 

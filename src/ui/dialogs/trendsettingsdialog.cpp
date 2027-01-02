@@ -158,6 +158,7 @@ TrendSettingsDialog::TrendSettingsDialog(QWidget *parent)
     , ui(new Ui::TrendSettingsDialog)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
 
     _periodGroup = new QButtonGroup(this);
     _periodGroup->setExclusive(true);

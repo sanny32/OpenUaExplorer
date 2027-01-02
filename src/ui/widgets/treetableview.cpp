@@ -32,6 +32,22 @@ HeaderView *TreeTableView::headerView() const
 }
 
 ///
+/// \brief Updates header geometry whenever the wrapped header height changes.
+/// \param event Event being delivered.
+/// \return True when the event was consumed.
+///
+bool TreeTableView::event(QEvent *event)
+{
+    if (event->type() == QEvent::LayoutRequest) {
+        if (QHeaderView *header = this->header();
+            header && header->isVisibleTo(this) && header->height() != header->sizeHint().height()) {
+            updateGeometries();
+        }
+    }
+    return TreeView::event(event);
+}
+
+///
 /// \brief Shows a tooltip only when a cell's text is elided.
 /// \param event Viewport event being handled.
 /// \return True when the event was consumed.

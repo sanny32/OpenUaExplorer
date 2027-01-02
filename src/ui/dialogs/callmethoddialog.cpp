@@ -227,6 +227,7 @@ CallMethodDialog::CallMethodDialog(OpcUaBackend *service, QWidget *parent)
     , _outputModel(new MethodArgumentModel(false, this))
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
 
     ui->inputTable->setModel(_inputModel);
     ui->outputTable->setModel(_outputModel);

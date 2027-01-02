@@ -31,6 +31,12 @@ public:
     /// \brief Destroys the managed client.
     ~QtOpcUaConnectionManager() override;
 
+    ///
+    /// \brief Returns the process-wide QOpcUaProvider shared by all clients.
+    /// \return Shared QOpcUaProvider owned by the active QCoreApplication.
+    ///
+    static QOpcUaProvider &sharedProvider();
+
     /// \brief Reports whether a Qt OPC UA backend is installed.
     bool isAvailable() const;
 
@@ -112,7 +118,6 @@ private:
     QString _error;
     QTimer _watchdog;
     PkiManager _pki;
-    QOpcUaProvider _provider;
     QOpcUaClient *_client = nullptr;
     QOpcUaGenericStructHandler *_structHandler = nullptr;
     QString _activeBackend;

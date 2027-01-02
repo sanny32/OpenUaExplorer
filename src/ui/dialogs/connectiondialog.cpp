@@ -56,6 +56,7 @@ ConnectionDialog::ConnectionDialog(QWidget *parent)
     , _secretStore(new SecretStore(this))
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
 
     connect(_secretStore, &SecretStore::readFinished,
             this, &ConnectionDialog::applyStoredPassword);

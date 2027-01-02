@@ -11,62 +11,125 @@
    </rect>
   </property>
   <property name="minimumSize">
-   <size><width>480</width><height>160</height></size>
+   <size>
+    <width>480</width>
+    <height>160</height>
+   </size>
   </property>
   <property name="windowTitle">
    <string>Call Method</string>
   </property>
-  <layout class="QVBoxLayout" name="verticalLayout">
+  <layout class="QVBoxLayout" name="outerLayout">
+   <property name="spacing">
+    <number>0</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
    <item>
-    <widget class="QGroupBox" name="inputGroup">
-     <property name="title"><string>Input Arguments</string></property>
-     <layout class="QVBoxLayout" name="inputLayout">
+    <widget class="QWidget" name="contentArea" native="true">
+     <layout class="QVBoxLayout" name="verticalLayout">
       <item>
-       <widget class="TableView" name="inputTable">
-        <property name="minimumSize"><size><width>0</width><height>110</height></size></property>
-        <property name="fullTextHorizontalScroll" stdset="0"><bool>true</bool></property>
+       <widget class="QGroupBox" name="inputGroup">
+        <property name="title">
+         <string>Input Arguments</string>
+        </property>
+        <layout class="QVBoxLayout" name="inputLayout">
+         <item>
+          <widget class="TableView" name="inputTable">
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>110</height>
+            </size>
+           </property>
+           <property name="fullTextHorizontalScroll" stdset="0">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
        </widget>
+      </item>
+      <item>
+       <widget class="QGroupBox" name="outputGroup">
+        <property name="title">
+         <string>Output Arguments</string>
+        </property>
+        <layout class="QVBoxLayout" name="outputLayout">
+         <item>
+          <widget class="TableView" name="outputTable">
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>90</height>
+            </size>
+           </property>
+           <property name="fullTextHorizontalScroll" stdset="0">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="resultLayout">
+        <item>
+         <widget class="QLabel" name="resultTitleLabel">
+          <property name="text">
+           <string>Result:</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="resultLabel">
+          <property name="text">
+           <string />
+          </property>
+          <property name="textInteractionFlags">
+           <set>Qt::TextSelectableByMouse</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="resultSpacer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
       </item>
      </layout>
     </widget>
    </item>
    <item>
-    <widget class="QGroupBox" name="outputGroup">
-     <property name="title"><string>Output Arguments</string></property>
-     <layout class="QVBoxLayout" name="outputLayout">
+    <widget class="DialogButtonBar" name="buttonBar" native="true">
+     <layout class="QHBoxLayout" name="buttonBarLayout">
       <item>
-       <widget class="TableView" name="outputTable">
-        <property name="minimumSize"><size><width>0</width><height>90</height></size></property>
-        <property name="fullTextHorizontalScroll" stdset="0"><bool>true</bool></property>
+       <widget class="DialogButtonBox" name="buttonBox">
+        <property name="standardButtons">
+         <set>QDialogButtonBox::Apply|QDialogButtonBox::Close</set>
+        </property>
        </widget>
       </item>
      </layout>
-    </widget>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="resultLayout">
-     <item>
-      <widget class="QLabel" name="resultTitleLabel">
-       <property name="text"><string>Result:</string></property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QLabel" name="resultLabel">
-       <property name="text"><string/></property>
-       <property name="textInteractionFlags"><set>Qt::TextSelectableByMouse</set></property>
-      </widget>
-     </item>
-     <item>
-      <spacer name="resultSpacer">
-       <property name="orientation"><enum>Qt::Horizontal</enum></property>
-       <property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property>
-      </spacer>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <widget class="DialogButtonBox" name="buttonBox">
-     <property name="standardButtons"><set>QDialogButtonBox::Apply|QDialogButtonBox::Close</set></property>
     </widget>
    </item>
   </layout>
@@ -82,7 +145,13 @@
    <extends>QDialogButtonBox</extends>
    <header>widgets/dialogbuttonbox.h</header>
   </customwidget>
+  <customwidget>
+   <class>DialogButtonBar</class>
+   <extends>QWidget</extends>
+   <header>widgets/dialogbuttonbar.h</header>
+   <container>1</container>
+  </customwidget>
  </customwidgets>
- <resources/>
- <connections/>
+ <resources />
+ <connections />
 </ui>

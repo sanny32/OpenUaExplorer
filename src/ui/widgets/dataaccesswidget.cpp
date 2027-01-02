@@ -617,11 +617,11 @@ void DataAccessWidget::setupDataView()
             {DataAccessModel::ColNodeId, QHeaderView::Interactive, 220},
             {DataAccessModel::ColDisplayName, QHeaderView::Interactive, 120},
             {DataAccessModel::ColValue, QHeaderView::Interactive, 90, Qt::AlignRight},
-            {DataAccessModel::ColDataType, QHeaderView::Interactive, 82, Qt::AlignCenter},
+            {DataAccessModel::ColDataType, QHeaderView::Interactive, 92, Qt::AlignCenter},
             {DataAccessModel::ColTimestamp, QHeaderView::Interactive, 150, Qt::AlignCenter},
             {DataAccessModel::ColStatus, QHeaderView::Interactive, 86, Qt::AlignCenter},
-            {DataAccessModel::ColSubscription, QHeaderView::Interactive, 100},
-            {DataAccessModel::ColActualInterval, QHeaderView::Interactive, 100, Qt::AlignCenter},
+            {DataAccessModel::ColSubscription, QHeaderView::Interactive, 110},
+            {DataAccessModel::ColActualInterval, QHeaderView::Interactive, 120, Qt::AlignCenter},
         },
         [this](int logicalIndex, Qt::Alignment alignment) {
             _dataModel->setColumnAlignment(logicalIndex, alignment);

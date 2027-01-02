@@ -13,7 +13,7 @@
 #include "opcua/opcuatypes.h"
 
 class QLabel;
-class QTableView;
+class TableView;
 class EndpointModel;
 
 ///
@@ -90,6 +90,6 @@ private:
     void setHoveredRow(int row);
 
     QLabel *_titleLabel;
-    QTableView *_view;
+    TableView *_view;
     EndpointModel *_model;
 };

@@ -38,6 +38,8 @@ protected:
                                         const QWidget* widget = nullptr) const override;
     void drawControl(ControlElement element, const QStyleOption* option,
                      QPainter* painter, const QWidget* widget = nullptr) const override;
+    void drawPrimitive(PrimitiveElement element, const QStyleOption* option,
+                       QPainter* painter, const QWidget* widget = nullptr) const override;
     QColor const& iconForegroundColor(oclero::qlementine::MouseState mouse,
                                       oclero::qlementine::ColorRole role) const override;
     QColor listItemBackgroundColor(oclero::qlementine::MouseState mouse,

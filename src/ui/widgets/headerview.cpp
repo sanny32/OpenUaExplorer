@@ -182,6 +182,23 @@ void HeaderView::restoreLayout(const QByteArray &state)
         stream >> section >> alignment;
         setSectionAlignment(section, Qt::Alignment(alignment));
     }
+    updateGeometry();
+}
+
+///
+/// \brief Returns the label width available inside a section of the given total width.
+/// \param logicalIndex Section index.
+/// \param sectionWidth Total section width in pixels.
+/// \return Width of SE_HeaderLabel for that section.
+///
+int HeaderView::sectionLabelWidth(int logicalIndex, int sectionWidth) const
+{
+    QStyleOptionHeader option;
+    initStyleOption(&option);
+    initStyleOptionForIndex(&option, logicalIndex);
+    option.rect = QRect(0, 0, sectionWidth, 100000);
+    option.text.clear();
+    return style()->subElementRect(QStyle::SE_HeaderLabel, &option, this).width();
 }
 
 ///
@@ -204,8 +221,9 @@ int HeaderView::minimumWrappedSectionWidth(int logicalIndex) const
     for (const QString &word : text.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts))
         wordWidth = qMax(wordWidth, fm.horizontalAdvance(word));
 
-    const int margin = style()->pixelMetric(QStyle::PM_HeaderMargin, nullptr, this);
-    return qMax(minimumSectionSize(), wordWidth + margin * 2 + 12);
+    constexpr int kProbeWidth = 1000;
+    const int horizontalPadding = qMax(0, kProbeWidth - sectionLabelWidth(logicalIndex, kProbeWidth));
+    return qMax(minimumSectionSize(), wordWidth + horizontalPadding + 2);
 }
 
 ///
@@ -216,14 +234,12 @@ QSize HeaderView::sizeHint() const
 {
     QSize size = QHeaderView::sizeHint();
 
-    const QFontMetrics fm(font());
-    int textHeight = fm.lineSpacing();
+    QFont boldFont = font();
+    boldFont.setBold(true);
+    const QFontMetrics boldMetrics(boldFont);
+    int textHeight = boldMetrics.lineSpacing();
 
     if (orientation() == Qt::Horizontal && model()) {
-        QFont boldFont = font();
-        boldFont.setBold(true);
-        const QFontMetrics boldMetrics(boldFont);
-        const int margin = style()->pixelMetric(QStyle::PM_HeaderMargin, nullptr, this);
         for (int section = 0; section < count(); ++section) {
             if (isSectionHidden(section))
                 continue;
@@ -231,7 +247,7 @@ QSize HeaderView::sizeHint() const
                 model()->headerData(section, orientation(), Qt::DisplayRole).toString();
             if (text.isEmpty())
                 continue;
-            const int available = sectionSize(section) - margin * 2 - 12;
+            const int available = sectionLabelWidth(section, sectionSize(section));
             if (available <= 0)
                 continue;
             const QRect bounds = boldMetrics.boundingRect(QRect(0, 0, available, 100000),
@@ -241,6 +257,32 @@ QSize HeaderView::sizeHint() const
     }
 
     size.setHeight(qMax(size.height(), textHeight + 14));
+    return size;
+}
+
+///
+/// \brief Measures a header section using the bold font drawn by paintSection().
+/// \param logicalIndex Section index.
+/// \return Section size wide enough to keep the bold label on a single line.
+///
+QSize HeaderView::sectionSizeFromContents(int logicalIndex) const
+{
+    QSize size = QHeaderView::sectionSizeFromContents(logicalIndex);
+    if (orientation() != Qt::Horizontal || !model())
+        return size;
+
+    const QString text =
+        model()->headerData(logicalIndex, orientation(), Qt::DisplayRole).toString();
+    if (text.isEmpty())
+        return size;
+
+    QFont boldFont = font();
+    boldFont.setBold(true);
+    const QFontMetrics boldMetrics(boldFont);
+    constexpr int kProbeWidth = 1000;
+    const int horizontalPadding = qMax(0, kProbeWidth - sectionLabelWidth(logicalIndex, kProbeWidth));
+    const int minWidth = boldMetrics.horizontalAdvance(text) + horizontalPadding + 2;
+    size.setWidth(qMax(size.width(), minWidth));
     return size;
 }
 

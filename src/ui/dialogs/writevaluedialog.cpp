@@ -79,10 +79,11 @@ QVariant numericBytes(const QVariant &value)
 /// \param parent Parent widget.
 ///
 WriteValueDialog::WriteValueDialog(QWidget *parent)
-    : QDialog(parent)
+    : AppBaseDialog(parent)
     , ui(new Ui::WriteValueDialog)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
     populateTypes();
     connect(ui->buttonBox, &QDialogButtonBox::accepted,
             this, &WriteValueDialog::validateAndAccept);

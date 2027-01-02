@@ -18,10 +18,11 @@
 /// \param parent Parent widget.
 ///
 CertificateTrustDialog::CertificateTrustDialog(QWidget *parent)
-    : QDialog(parent)
+    : AppBaseDialog(parent)
     , ui(new Ui::CertificateTrustDialog)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
 
     ui->messageIcon->setIcon(QStringLiteral("alert-circle"), QSize(18, 18));
 
@@ -93,6 +94,14 @@ void CertificateTrustDialog::setViewOnly(bool viewOnly)
     ui->trustOnceButton->setVisible(!viewOnly);
     ui->trustPermanentlyButton->setVisible(!viewOnly);
     ui->rejectButton->setText(viewOnly ? tr("Close") : tr("Reject"));
+    if (viewOnly) {
+        ui->rejectButton->setColors(
+            { AppColors::accent(), AppColors::accentHover(), AppColors::accentPressed() });
+        ui->rejectButton->setDefault(true);
+    } else {
+        ui->rejectButton->clearColors();
+        ui->rejectButton->setDefault(false);
+    }
     setWindowTitle(viewOnly ? tr("Server Certificate") : tr("Untrusted Server Certificate"));
     applyHeader(!viewOnly);
 }
@@ -103,7 +112,7 @@ void CertificateTrustDialog::setViewOnly(bool viewOnly)
 ///
 void CertificateTrustDialog::showEvent(QShowEvent *event)
 {
-    QDialog::showEvent(event);
+    AppBaseDialog::showEvent(event);
     ui->detailsWidget->fitDialogHeight(*this);
 }
 

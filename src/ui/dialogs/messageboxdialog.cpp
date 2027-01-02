@@ -15,6 +15,7 @@
 
 #include "appcolors.h"
 #include "messageboxdialog.h"
+#include "widgets/dialogbuttonbar.h"
 
 namespace {
 
@@ -59,15 +60,22 @@ MessageBoxDialog::MessageBoxDialog(QWidget *parent)
     message->addWidget(_textLabel);
     message->addWidget(_informativeLabel);
 
-    auto *content = new QHBoxLayout;
+    auto *contentArea = new QWidget(this);
+    contentArea->setObjectName(QStringLiteral("contentArea"));
+    auto *content = new QHBoxLayout(contentArea);
+    content->setContentsMargins(24, 24, 24, 24);
     content->setSpacing(16);
     content->addWidget(_iconLabel, 0, Qt::AlignTop);
     content->addLayout(message, 1);
 
+    auto *buttonBar = new DialogButtonBar(this);
+    buttonBar->setObjectName(QStringLiteral("buttonBar"));
+    buttonBar->contentLayout()->addWidget(_buttonBox);
+
     auto *layout = new QVBoxLayout(this);
-    layout->addLayout(content);
-    layout->addSpacing(8);
-    layout->addWidget(_buttonBox);
+    layout->addWidget(contentArea);
+    layout->addWidget(buttonBar);
+    setupButtonBar(contentArea, buttonBar);
 
     connect(_buttonBox, &QDialogButtonBox::clicked,
             this, &MessageBoxDialog::onButtonClicked);
@@ -154,10 +162,7 @@ void MessageBoxDialog::setStandardButtons(DialogButtonBox::StandardButtons butto
 ///
 void MessageBoxDialog::setDefaultButton(DialogButtonBox::StandardButton button)
 {
-    if (QPushButton *push = _buttonBox->button(button)) {
-        push->setDefault(true);
-        push->setFocus();
-    }
+    _buttonBox->setPrimaryButton(button);
 }
 
 ///

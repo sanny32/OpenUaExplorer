@@ -27,6 +27,7 @@ private slots:
     void applyKeepsItsNaturalWidth();
     void buttonWidthsFollowFontChanges();
     void languageChangeSparesRenamedButtons();
+    void primaryButtonFollowsStandardPriority();
 };
 
 ///
@@ -106,6 +107,47 @@ void TestDialogButtonBox::languageChangeSparesRenamedButtons()
     TestTranslation::switchLanguage(&translator, false);
     QCOMPARE(ok->text(), QCoreApplication::translate("QPlatformTheme", "OK"));
     QCOMPARE(apply->text(), QStringLiteral("Run"));
+}
+
+///
+/// \brief Exactly one standard button gets accent colouring and default status by priority.
+///
+void TestDialogButtonBox::primaryButtonFollowsStandardPriority()
+{
+    DialogButtonBox buttons;
+
+    buttons.setStandardButtons(QDialogButtonBox::Apply | QDialogButtonBox::Cancel
+                               | QDialogButtonBox::Ok);
+    auto *ok = qobject_cast<ColoredPushButton *>(buttons.button(QDialogButtonBox::Ok));
+    auto *apply = qobject_cast<ColoredPushButton *>(buttons.button(QDialogButtonBox::Apply));
+    auto *cancel = qobject_cast<ColoredPushButton *>(buttons.button(QDialogButtonBox::Cancel));
+    QVERIFY(ok && apply && cancel);
+    QVERIFY(ok->isColored() && ok->isDefault());
+    QVERIFY(!apply->isColored() && !apply->isDefault());
+    QVERIFY(!cancel->isColored() && !cancel->isDefault());
+
+    buttons.setPrimaryButton(QDialogButtonBox::Cancel);
+    QVERIFY(!ok->isColored() && !ok->isDefault());
+    QVERIFY(cancel->isColored() && cancel->isDefault());
+
+    buttons.setStandardButtons(QDialogButtonBox::Apply | QDialogButtonBox::Close);
+    apply = qobject_cast<ColoredPushButton *>(buttons.button(QDialogButtonBox::Apply));
+    auto *close = qobject_cast<ColoredPushButton *>(buttons.button(QDialogButtonBox::Close));
+    QVERIFY(apply && close);
+    QVERIFY(apply->isColored() && apply->isDefault());
+    QVERIFY(!close->isColored() && !close->isDefault());
+
+    buttons.setStandardButtons(QDialogButtonBox::Cancel | QDialogButtonBox::Save);
+    auto *save = qobject_cast<ColoredPushButton *>(buttons.button(QDialogButtonBox::Save));
+    cancel = qobject_cast<ColoredPushButton *>(buttons.button(QDialogButtonBox::Cancel));
+    QVERIFY(save && cancel);
+    QVERIFY(save->isColored() && save->isDefault());
+    QVERIFY(!cancel->isColored() && !cancel->isDefault());
+
+    buttons.setStandardButtons(QDialogButtonBox::Close);
+    close = qobject_cast<ColoredPushButton *>(buttons.button(QDialogButtonBox::Close));
+    QVERIFY(close);
+    QVERIFY(close->isColored() && close->isDefault());
 }
 
 int main(int argc, char *argv[])

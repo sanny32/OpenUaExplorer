@@ -19,6 +19,24 @@
 #include "maintoolbutton.h"
 #include "themedtoolbutton.h"
 
+namespace {
+
+///
+/// \brief Reports whether a toolbar button hides its label in compact mode.
+/// \param button Button to inspect.
+/// \return True for Settings and Theme buttons.
+///
+bool isIconOnlyInCompact(const ThemedToolButton *button)
+{
+    const QAction *action = button ? button->defaultAction() : nullptr;
+    if (!action)
+        return false;
+    const QString name = action->objectName();
+    return name == QLatin1String("actionSettings") || name == QLatin1String("actionTheme");
+}
+
+} // namespace
+
 ///
 /// \brief Constructs the toolbar.
 /// \param parent Parent widget.
@@ -75,7 +93,10 @@ void MainToolBar::setCompact(bool compact)
     setIconSize(compact ? QSize(20, 20) : QSize(24, 24));
     setToolButtonStyle(compact ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonTextUnderIcon);
     for (ThemedToolButton *button : std::as_const(_equalWidthButtons)) {
-        button->setToolButtonStyle(toolButtonStyle());
+        const Qt::ToolButtonStyle style = compact && isIconOnlyInCompact(button)
+            ? Qt::ToolButtonIconOnly
+            : toolButtonStyle();
+        button->setToolButtonStyle(style);
         button->setIconSize(iconSize());
         // Qlementine retains the minimum height from the initial button style.
         button->setMinimumHeight(0);

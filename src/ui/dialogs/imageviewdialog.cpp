@@ -53,6 +53,7 @@ ImageViewDialog::ImageViewDialog(QWidget *parent)
     , ui(new Ui::ImageViewDialog)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
 
     ui->closeButton->setColors(
         { AppColors::accent(), AppColors::accentHover(), AppColors::accentPressed() });

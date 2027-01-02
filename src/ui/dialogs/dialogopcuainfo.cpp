@@ -22,6 +22,7 @@
 #include "appicons.h"
 #include "appinfo.h"
 #include "dialogopcuainfo.h"
+#include "opcua/qtopcuaconnectionmanager.h"
 #include "ui_dialogopcuainfo.h"
 
 namespace {
@@ -52,12 +53,14 @@ DialogOpcUaInfo::DialogOpcUaInfo(QWidget *parent)
     , ui(new Ui::DialogOpcUaInfo)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
 
     setupLayout();
     setupLogo();
     setupContent();
     setupFonts();
     setupLinks();
+    adjustSize();
 
     ui->closeButton->setColors(
         { AppColors::accent(), AppColors::accentHover(), AppColors::accentPressed() });
@@ -114,7 +117,7 @@ QString DialogOpcUaInfo::copyText() const
 ///
 QStringList DialogOpcUaInfo::supportedSecurityPolicies() const
 {
-    QOpcUaProvider provider;
+    QOpcUaProvider &provider = QtOpcUaConnectionManager::sharedProvider();
     const QStringList backends = provider.availableBackends();
     if (backends.isEmpty())
         return {};

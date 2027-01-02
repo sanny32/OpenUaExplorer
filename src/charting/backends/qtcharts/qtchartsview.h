@@ -13,6 +13,7 @@
 
 #include <QHash>
 #include <QPointF>
+#include <QPointer>
 #include <QSet>
 
 #include "ichartview.h"
@@ -41,7 +42,7 @@ public:
     explicit QtChartsView(QWidget *parent = nullptr);
 
     ///
-    /// \brief Destroys the chart view; the embedded widget owns the chart.
+    /// \brief Detaches hover tracking before the parent widget destroys the embedded chart view.
     ///
     ~QtChartsView() override;
 
@@ -106,7 +107,8 @@ private:
     QHash<ChartSeriesId, QVector<QString>> _statuses;
     QSet<ChartSeriesId> _extendedSeries;
     ChartCallout *_callout = nullptr;
-    QTimer *_hideTimer = nullptr;
+    QPointer<ChartHoverFilter> _hoverFilter;
+    QPointer<QTimer> _hideTimer;
     QGraphicsEllipseItem *_marker = nullptr;
     ChartSeriesId _hoveredSeries;
     QPointF _hoveredValue;

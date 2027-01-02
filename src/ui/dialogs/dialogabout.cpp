@@ -29,6 +29,7 @@
 #include <QVBoxLayout>
 #include <QtGlobal>
 
+#include "appcolors.h"
 #include "appicons.h"
 #include "appinfo.h"
 #include "dialogabout.h"
@@ -43,12 +44,16 @@ DialogAbout::DialogAbout(QWidget *parent)
     , ui(new Ui::DialogAbout)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
     ui->logoLabel->setIcon("app", QSize(128, 128));
     ui->illustrationLabel->setIcon("automation.png", QSize(360, 180));
 
     setupLayout();
     setupContent();
     setupFonts();
+
+    ui->closeButton->setColors(
+        { AppColors::accent(), AppColors::accentHover(), AppColors::accentPressed() });
 
     connect(ui->closeButton, &QPushButton::clicked, this, &QDialog::accept);
 }
@@ -121,7 +126,6 @@ void DialogAbout::setupFonts()
     ui->copyrightLabel->setForegroundRole(QPalette::PlaceholderText);
     ui->linksSeparatorLabel->setForegroundRole(QPalette::PlaceholderText);
     ui->tabWidget->tabBar()->setExpanding(false);
-    ui->tabWidget->tabBar()->setMinimumHeight(44);
 }
 
 ///

@@ -37,6 +37,7 @@ FindServersDialog::FindServersDialog(QWidget *parent)
                              {QStringLiteral("opc.tcp://localhost:4840")})
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
     ui->useEndpointButton->setColors(
         { AppColors::accent(), AppColors::accentHover(), AppColors::accentPressed() });
 

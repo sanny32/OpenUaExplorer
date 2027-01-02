@@ -22,6 +22,7 @@ SubscriptionsDialog::SubscriptionsDialog(QWidget *parent)
     , ui(new Ui::SubscriptionsDialog)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
     ui->buttonBox->setStandardButtons(QDialogButtonBox::Close);
     connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::hide);
 }

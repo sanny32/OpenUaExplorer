@@ -22,8 +22,9 @@ namespace MacPalette {
 /// Light mode colors: neutral Qt Creator-like grays on a white canvas
 namespace Light {
     constexpr QRgb kCanvas         = 0xffffff;
-    constexpr QRgb kChrome         = 0xf1f3f6;
+    constexpr QRgb kChrome         = 0xececec;
     constexpr QRgb kChromeStrong   = 0xe4e4e4;
+    constexpr QRgb kDockTitle      = 0xdcdcdc;
     constexpr QRgb kChromePressed  = 0xd0d0d0;
     constexpr QRgb kAlternateRow   = 0xf7f7f7;
     constexpr QRgb kBorder         = 0xd0d0d0;
@@ -48,6 +49,7 @@ namespace Dark {
     constexpr QRgb kCanvas         = 0x1c1c1e;
     constexpr QRgb kChrome         = 0x2c2c2e;
     constexpr QRgb kChromeStrong   = 0x3a3a3c;
+    constexpr QRgb kDockTitle      = 0x3a3a3c;
     constexpr QRgb kChromePressed  = 0x48484a;
     constexpr QRgb kAlternateRow   = 0x242426;
     constexpr QRgb kBorder         = 0x48484a;

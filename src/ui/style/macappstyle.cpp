@@ -173,7 +173,7 @@ void MacAppStyle::drawControl(ControlElement element, const QStyleOption* option
         }
 
         const QRect rect = dockOption->rect;
-        const QRgb bgColor = isDarkMode() ? Dark::kChrome : Light::kChrome;
+        const QRgb bgColor = isDarkMode() ? Dark::kDockTitle : Light::kDockTitle;
         const QRgb borderColor = isDarkMode() ? Dark::kBorder : Light::kBorder;
         const QRgb textColor = isDarkMode() ? Dark::kText : Light::kText;
 
@@ -186,6 +186,7 @@ void MacAppStyle::drawControl(ControlElement element, const QStyleOption* option
         if (textRect.isValid()) {
             QFont font = painter->font();
             font.setPointSize(qMax(11, font.pointSize()));
+            font.setBold(true);
             painter->setFont(font);
             painter->setPen(colorRef(textColor));
             painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine,

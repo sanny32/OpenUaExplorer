@@ -7,6 +7,7 @@
 
 #include <QCoreApplication>
 #include <QLoggingCategory>
+#include <QPointer>
 #include <QOpcUaApplicationIdentity>
 #include <QOpcUaAuthenticationInformation>
 #include <QOpcUaConnectionSettings>
@@ -184,12 +185,25 @@ QtOpcUaConnectionManager::~QtOpcUaConnectionManager()
 }
 
 ///
+/// \brief Returns the process-wide QOpcUaProvider shared by all clients.
+/// \return Shared QOpcUaProvider owned by the active QCoreApplication.
+///
+QOpcUaProvider &QtOpcUaConnectionManager::sharedProvider()
+{
+    // QOpcUaProvider deletes shared QFactoryLoader plugin singletons on destruction, so one instance must serve the process.
+    static QPointer<QOpcUaProvider> provider;
+    if (!provider)
+        provider = new QOpcUaProvider(QCoreApplication::instance());
+    return *provider;
+}
+
+///
 /// \brief Reports whether a Qt OPC UA backend is installed.
 /// \return True when at least one backend is available.
 ///
 bool QtOpcUaConnectionManager::isAvailable() const
 {
-    return !_provider.availableBackends().isEmpty();
+    return !sharedProvider().availableBackends().isEmpty();
 }
 
 ///
@@ -198,7 +212,7 @@ bool QtOpcUaConnectionManager::isAvailable() const
 ///
 QStringList QtOpcUaConnectionManager::availableBackends() const
 {
-    return _provider.availableBackends();
+    return sharedProvider().availableBackends();
 }
 
 ///
@@ -498,7 +512,8 @@ bool QtOpcUaConnectionManager::ensureClient(const QString &backend)
         _endpoints.clear();
         _activeBackend.clear();
     }
-    const QStringList backends = _provider.availableBackends();
+    QOpcUaProvider &provider = sharedProvider();
+    const QStringList backends = provider.availableBackends();
     QString selected = backend;
     if (!backends.contains(selected) && selected == QLatin1String("open62541")) {
         const auto match = std::find_if(backends.cbegin(), backends.cend(), [](const QString &name) {
@@ -513,7 +528,7 @@ bool QtOpcUaConnectionManager::ensureClient(const QString &backend)
         setState(OpcUaConnectionState::Unavailable);
         return false;
     }
-    _client = _provider.createClient(selected);
+    _client = provider.createClient(selected);
     if (!_client) {
         setError(BackendText::tr("Could not create the OPC UA backend '%1'.").arg(selected));
         setState(OpcUaConnectionState::Unavailable);

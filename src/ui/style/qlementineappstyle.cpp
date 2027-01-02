@@ -14,6 +14,7 @@
 
 #include <QComboBox>
 #include <QDockWidget>
+#include <QFrame>
 #include <QPushButton>
 #include <QBrush>
 #include <QHash>
@@ -515,6 +516,30 @@ void QlementineAppStyle::drawControl(ControlElement element, const QStyleOption*
         }
     }
 
+    if (element == CE_ShapedFrame && option && widget
+        && widget->metaObject() == &QFrame::staticMetaObject) {
+        const auto* frame = static_cast<const QFrame*>(widget);
+        if (frame->frameShape() == QFrame::StyledPanel && frame->styleSheet().isEmpty()) {
+            QlementineStyle::drawPrimitive(PE_FrameGroupBox, option, painter, widget);
+            return;
+        }
+    }
+
+    if (element == CE_TabBarTabShape) {
+        if (const auto* tabOption = qstyleoption_cast<const QStyleOptionTab*>(option);
+            tabOption && (tabOption->shape == QTabBar::RoundedNorth
+                          || tabOption->shape == QTabBar::TriangularNorth)) {
+            // Clip below the tab baseline so Qlementine's drop shadow never bleeds into the pane.
+            QRect clip = widget ? widget->rect() : tabOption->rect.adjusted(-32, -32, 32, 0);
+            clip.setBottom(qMin(clip.bottom(), tabOption->rect.bottom()));
+            painter->save();
+            painter->setClipRect(clip, Qt::IntersectClip);
+            QlementineStyle::drawControl(element, option, painter, widget);
+            painter->restore();
+            return;
+        }
+    }
+
     if (element == CE_DockWidgetTitle) {
         const auto* dockOption = qstyleoption_cast<const QStyleOptionDockWidget*>(option);
         if (!dockOption) {
@@ -525,12 +550,15 @@ void QlementineAppStyle::drawControl(ControlElement element, const QStyleOption*
         const QRect rect = dockOption->rect;
         const bool darkMode = isDarkMode();
         painter->save();
-        painter->fillRect(rect, colorRef(darkMode ? Dark::kChrome : Light::kChrome));
+        painter->fillRect(rect, colorRef(darkMode ? Dark::kChromeStrong : Light::kChromeStrong));
         painter->setPen(QPen(colorRef(darkMode ? Dark::kBorder : Light::kBorder), 1));
         painter->drawLine(rect.left(), rect.bottom(), rect.right(), rect.bottom());
 
         QRect textRect = rect.adjusted(6, 0, -42, 0);
         if (textRect.isValid()) {
+            QFont font = painter->font();
+            font.setBold(true);
+            painter->setFont(font);
             painter->setPen(colorRef(darkMode ? Dark::kText : Light::kText));
             painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine,
                               painter->fontMetrics().elidedText(dockOption->title, Qt::ElideRight, textRect.width()));
@@ -591,6 +619,31 @@ void QlementineAppStyle::drawControl(ControlElement element, const QStyleOption*
     }
 
     painter->restore();
+}
+
+///
+/// \brief Paints dock-widget resize separators using the active splitter colours.
+/// \param element Primitive element to render.
+/// \param option Style option carrying the element state.
+/// \param painter Painter to draw with.
+/// \param widget Widget the element belongs to.
+///
+void QlementineAppStyle::drawPrimitive(PrimitiveElement element, const QStyleOption* option,
+                                       QPainter* painter, const QWidget* widget) const
+{
+    if (element == PE_IndicatorDockWidgetResizeHandle && option) {
+        const MouseState mouse = !(option->state & State_Enabled)
+            ? MouseState::Disabled
+            : (option->state & State_Sunken)
+                  ? MouseState::Pressed
+                  : (option->state & State_MouseOver)
+                        ? MouseState::Hovered
+                        : MouseState::Normal;
+        painter->fillRect(option->rect, splitterColor(mouse));
+        return;
+    }
+
+    QlementineStyle::drawPrimitive(element, option, painter, widget);
 }
 
 ///

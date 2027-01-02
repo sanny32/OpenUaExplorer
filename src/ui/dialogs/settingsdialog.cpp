@@ -39,6 +39,7 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     , ui(new Ui::SettingsDialog)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
     ui->themeGroup->setVisible(theApp()->theme().isManualToggleSupported());
 
     ui->categoryList->setCurrentRow(ui->categoryPages->currentIndex());

@@ -81,10 +81,12 @@ public:
 
 protected:
     QSize sizeHint() const override;
+    QSize sectionSizeFromContents(int logicalIndex) const override;
     void showEvent(QShowEvent *event) override;
     void paintSection(QPainter *painter, const QRect &rect, int logicalIndex) const override;
 
 private:
+    int sectionLabelWidth(int logicalIndex, int sectionWidth) const;
     int minimumWrappedSectionWidth(int logicalIndex) const;
     void enforceMinimumWidths();
 

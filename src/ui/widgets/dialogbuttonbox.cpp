@@ -9,6 +9,8 @@
 #include <QCoreApplication>
 #include <QEvent>
 
+#include <utility>
+
 #include "appcolors.h"
 #include "coloredpushbutton.h"
 #include "dialogbuttonbox.h"
@@ -52,6 +54,33 @@ constexpr StandardButtonInfo kStandardButtons[] = {
     { QDialogButtonBox::RestoreDefaults, QDialogButtonBox::ResetRole, "Restore Defaults" },
 };
 
+/// \brief Priority order used to pick the single primary button when standard buttons are set.
+constexpr QDialogButtonBox::StandardButton kPrimaryPriority[] = {
+    QDialogButtonBox::Ok,
+    QDialogButtonBox::Save,
+    QDialogButtonBox::SaveAll,
+    QDialogButtonBox::Open,
+    QDialogButtonBox::Yes,
+    QDialogButtonBox::YesToAll,
+    QDialogButtonBox::Retry,
+    QDialogButtonBox::Apply,
+    QDialogButtonBox::Close,
+};
+
+///
+/// \brief Selects the single primary standard button from a button mask.
+/// \param buttons Standard buttons present in the box.
+/// \return Highest-priority primary button, or NoButton when none match.
+///
+QDialogButtonBox::StandardButton resolvePrimaryButton(QDialogButtonBox::StandardButtons buttons)
+{
+    for (const QDialogButtonBox::StandardButton candidate : kPrimaryPriority) {
+        if (buttons & candidate)
+            return candidate;
+    }
+    return QDialogButtonBox::NoButton;
+}
+
 }
 
 ///
@@ -82,6 +111,7 @@ void DialogButtonBox::setStandardButtons(StandardButtons buttons)
     QDialogButtonBox::clear();
     _standardButtons.clear();
     _standardTexts.clear();
+    _primaryButton = NoButton;
 
     for (const StandardButtonInfo &info : kStandardButtons) {
         if (!(buttons & info.button))
@@ -90,15 +120,14 @@ void DialogButtonBox::setStandardButtons(StandardButtons buttons)
         const QString text = QCoreApplication::translate("QPlatformTheme", info.text);
         auto *button = new ColoredPushButton(this);
         button->setText(text);
+        button->setAutoDefault(false);
+        button->setDefault(false);
         QDialogButtonBox::addButton(button, info.role);
         _standardButtons.insert(static_cast<int>(info.button), button);
         _standardTexts.insert(static_cast<int>(info.button), text);
-
-        if (info.button == QDialogButtonBox::Apply)
-            button->setColors(
-                { AppColors::accent(), AppColors::accentHover(), AppColors::accentPressed() });
     }
 
+    setPrimaryButton(resolvePrimaryButton(buttons));
     updateButtonWidths();
 }
 
@@ -202,6 +231,29 @@ void DialogButtonBox::clearButtonColors(StandardButton which)
 {
     if (ColoredPushButton *button = coloredButton(which))
         button->clearColors();
+}
+
+///
+/// \brief Marks a standard button as the single primary accent and default button.
+/// \param which Standard button to promote, or NoButton to clear primary emphasis.
+///
+void DialogButtonBox::setPrimaryButton(StandardButton which)
+{
+    for (ColoredPushButton *button : std::as_const(_standardButtons))
+        button->setDefault(false);
+
+    if (_primaryButton != NoButton) {
+        if (ColoredPushButton *previous = coloredButton(_primaryButton))
+            previous->clearColors();
+    }
+
+    _primaryButton = NoButton;
+    if (ColoredPushButton *target = coloredButton(which)) {
+        _primaryButton = which;
+        target->setColors(
+            { AppColors::accent(), AppColors::accentHover(), AppColors::accentPressed() });
+        target->setDefault(true);
+    }
 }
 
 ///

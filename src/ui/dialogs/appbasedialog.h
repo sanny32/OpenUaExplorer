@@ -10,6 +10,7 @@
 
 #include <QDialog>
 
+class DialogButtonBar;
 class QShowEvent;
 
 ///
@@ -27,9 +28,17 @@ public:
     explicit AppBaseDialog(QWidget *parent = nullptr);
 
 protected:
+    void setupButtonBar(QWidget *contentArea, DialogButtonBar *buttonBar);
+    bool event(QEvent *event) override;
     void changeEvent(QEvent *event) override;
     void showEvent(QShowEvent *event) override;
 
 private:
     void updateWindowIcon();
+    void clearInitialButtonBarFocus();
+    bool hasTabFocusableContent() const;
+
+    QWidget *_contentArea = nullptr;
+    DialogButtonBar *_buttonBar = nullptr;
+    bool _initialActivationHandled = false;
 };

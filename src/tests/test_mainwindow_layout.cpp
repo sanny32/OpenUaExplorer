@@ -157,8 +157,16 @@ void TestMainWindowLayout::compactToolbarTogglesAndPersists()
         QTRY_VERIFY(toolbar->height() < fullHeight);
         QEvent languageChange(QEvent::LanguageChange);
         QCoreApplication::sendEvent(toolbar, &languageChange);
+        int iconOnlyCount = 0;
         for (auto *button : buttons) {
-            QCOMPARE(button->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
+            const QAction *buttonAction = button->defaultAction();
+            const bool iconOnly = buttonAction
+                && (buttonAction->objectName() == QLatin1String("actionSettings")
+                    || buttonAction->objectName() == QLatin1String("actionTheme"));
+            if (iconOnly)
+                ++iconOnlyCount;
+            QCOMPARE(button->toolButtonStyle(),
+                     iconOnly ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
             QCOMPARE(button->iconSize(), QSize(20, 20));
             QVERIFY(!button->text().isEmpty());
             QVERIFY(button->isVisible());
@@ -166,6 +174,7 @@ void TestMainWindowLayout::compactToolbarTogglesAndPersists()
             QVERIFY(!button->icon().isNull());
             QVERIFY(!button->toolTip().isEmpty());
         }
+        QVERIFY(iconOnlyCount >= 1);
         action->trigger();
         QTRY_COMPARE(toolbar->height(), fullHeight);
         for (auto *button : buttons) {
@@ -197,15 +206,17 @@ void TestMainWindowLayout::favoritesSpacingFollowsCompactView()
     auto *popup = window.findChild<FavoritesWidget *>();
     QVERIFY(toolbar && action && popup);
     auto *search = popup->findChild<QLineEdit *>("searchEdit");
+    auto *searchLayout = popup->findChild<QLayout *>("searchLayout");
     auto *empty = popup->findChild<QLabel *>("emptyLabel");
     auto *list = popup->findChild<QScrollArea *>("scrollArea");
-    QVERIFY(search && empty && list);
+    QVERIFY(search && searchLayout && empty && list);
 
     toolbar->favoritesButton()->click();
     QVERIFY(popup->isVisible());
     popup->setFavorites({});
     const int fullHeight = popup->height();
     const int searchHeight = search->sizeHint().height();
+    const int searchSpacing = searchLayout->spacing();
     const int margin = empty->margin();
     const QMargins outer = popup->layout()->contentsMargins();
     const QList<ConnectionProfile> profiles{ConnectionProfile(), ConnectionProfile()};
@@ -220,6 +231,7 @@ void TestMainWindowLayout::favoritesSpacingFollowsCompactView()
     QVERIFY(empty->margin() < margin);
     QVERIFY(popup->layout()->contentsMargins().left() < outer.left());
     QCOMPARE(search->sizeHint().height(), searchHeight);
+    QCOMPARE(searchLayout->spacing(), searchSpacing);
     popup->setFavorites(profiles);
     QVERIFY(list->height() < listHeight);
     popup->hide();

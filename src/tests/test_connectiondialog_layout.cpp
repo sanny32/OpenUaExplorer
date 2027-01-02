@@ -7,11 +7,14 @@
 ///
 
 #include <QTest>
+#include <QFontMetrics>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QScopeGuard>
 
 #include "test_connectiondialog_support.h"
+#include "widgets/headerview.h"
+#include "widgets/tableview.h"
 
 ///
 /// \brief Tests the related behavior in an isolated Qt Test executable.
@@ -25,6 +28,7 @@ private slots:
     void cleanup();
     void advancedSettingsControlsAlignToGrid();
     void advancedSettingsSeedFromStoredDefaults();
+    void endpointsTableUsesSharedHeaderView();
     void endpointHoverDoesNotUseSelectionBackgroundInFusion();
     void authenticationControlsFillAvailableWidth_data();
     void authenticationControlsFillAvailableWidth();
@@ -107,6 +111,28 @@ void TestConnectionDialogLayout::advancedSettingsSeedFromStoredDefaults()
              defaults.secureChannelLifetimeMs);
     QCOMPARE(dialog.findChild<QSpinBox *>(QStringLiteral("maxMessageSizeSpinBox"))->value(),
              defaults.maxMessageSizeBytes);
+}
+
+///
+/// \brief Verifies discovered endpoints use TableView with the shared HeaderView.
+///
+void TestConnectionDialogLayout::endpointsTableUsesSharedHeaderView()
+{
+    ConnectionDialog dialog;
+    const auto hideDialog = qScopeGuard([&dialog] { dialog.hide(); });
+    auto *endpointView = dialog.findChild<TableView *>(QStringLiteral("endpointListWidget"));
+    QVERIFY(endpointView);
+    auto *header = endpointView->headerView();
+    QVERIFY(header);
+
+    dialog.resize(900, 600);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QCoreApplication::processEvents();
+
+    const QFontMetrics fm(header->font());
+    QVERIFY(header->height() < fm.lineSpacing() * 2 + 14);
+    QCOMPARE(endpointView->columnWidth(EndpointModel::SelectColumn), 34);
 }
 
 void TestConnectionDialogLayout::endpointHoverDoesNotUseSelectionBackgroundInFusion()

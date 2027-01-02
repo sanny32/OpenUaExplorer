@@ -25,6 +25,7 @@ ConnectionCredentialsDialog::ConnectionCredentialsDialog(QWidget *parent)
     , ui(new Ui::ConnectionCredentialsDialog)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
     ui->connectButton->setColors(
         { AppColors::accent(), AppColors::accentHover(), AppColors::accentPressed() });
     applyStyling();

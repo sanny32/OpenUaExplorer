@@ -177,6 +177,8 @@ add_library(ouaexp_ui STATIC
     widgets/eventshistorywidget.h
     widgets/datahistorywidget.cpp
     widgets/datahistorywidget.h
+    widgets/dialogbuttonbar.cpp
+    widgets/dialogbuttonbar.h
     widgets/dialogbuttonbox.cpp
     widgets/dialogbuttonbox.h
     widgets/valuelineedit.cpp

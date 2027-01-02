@@ -63,6 +63,7 @@ EndpointSettingsDialog::EndpointSettingsDialog(QWidget *parent)
     , ui(new Ui::EndpointSettingsDialog)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
     ui->closeButton->setColors(
         { AppColors::accent(), AppColors::accentHover(), AppColors::accentPressed() });
     ui->certificateStatusIcon->setIcon(QStringLiteral("shield-trusted"), QSize(18, 18));

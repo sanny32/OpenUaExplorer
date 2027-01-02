@@ -15,7 +15,6 @@
 #include <QPainter>
 #include <QStyleOptionButton>
 #include <QStyledItemDelegate>
-#include <QTableView>
 #include <QVBoxLayout>
 
 #if defined(HAVE_QLEMENTINE_APP_STYLE)
@@ -23,7 +22,9 @@
 #endif
 
 #include "endpointdiscoverywidget.h"
+#include "headerview.h"
 #include "models/endpointmodel.h"
+#include "tableview.h"
 
 namespace {
 
@@ -234,7 +235,7 @@ private:
 EndpointDiscoveryWidget::EndpointDiscoveryWidget(QWidget *parent)
     : QWidget(parent)
     , _titleLabel(new QLabel(tr("Discovered Endpoints"), this))
-    , _view(new QTableView(this))
+    , _view(new TableView(this))
     , _model(new EndpointModel(this))
 {
     auto *layout = new QVBoxLayout(this);
@@ -262,7 +263,7 @@ EndpointDiscoveryWidget::EndpointDiscoveryWidget(QWidget *parent)
     _view->setItemDelegateForColumn(EndpointModel::StatusColumn,
                                     new StatusBadgeDelegate(_view));
 
-    QHeaderView *header = _view->horizontalHeader();
+    HeaderView *header = _view->headerView();
     header->setHighlightSections(false);
     header->setSectionResizeMode(EndpointModel::SelectColumn, QHeaderView::Fixed);
     header->setSectionResizeMode(EndpointModel::PolicyColumn, QHeaderView::Stretch);

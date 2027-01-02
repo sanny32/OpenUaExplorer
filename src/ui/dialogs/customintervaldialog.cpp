@@ -35,6 +35,7 @@ CustomIntervalDialog::CustomIntervalDialog(QWidget *parent)
     , ui(new Ui::CustomIntervalDialog)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
     applyStyling();
 
     ui->unitCombo->addItem(tr("minutes"), QVariant::fromValue(kMinuteMs));

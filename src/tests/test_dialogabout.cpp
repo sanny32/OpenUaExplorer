@@ -15,6 +15,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTextBrowser>
 #include <QTextDocument>
@@ -211,6 +212,7 @@ void TestDialogAbout::resizesTabAreaInsteadOfHeader()
 
     QCOMPARE(headerWidget->height(), headerHeight);
     QVERIFY(tabWidget->height() > tabHeight);
+    QCOMPARE(tabWidget->tabBar()->height(), tabWidget->tabBar()->tabRect(0).height());
 }
 
 QTEST_MAIN(TestDialogAbout)

@@ -173,12 +173,11 @@ void FavoritesWidget::setCanAddFavorite(bool enabled)
 void FavoritesWidget::showFor(const QList<ConnectionProfile> &favorites, QWidget *anchor, bool compact)
 {
     _compact = compact;
-    ui->rootLayout->setContentsMargins(compact ? QMargins(8, 6, 8, 6) : QMargins(16, 14, 16, 14));
-    ui->rootLayout->setSpacing(compact ? 5 : 10);
-    ui->headerLayout->setSpacing(compact ? 4 : 8);
-    ui->searchLayout->setSpacing(compact ? 4 : 8);
-    ui->listLayout->setSpacing(compact ? 4 : 8);
-    ui->emptyLabel->setMargin(compact ? 8 : 24);
+    ui->rootLayout->setContentsMargins(compact ? QMargins(12, 10, 12, 10) : QMargins(16, 14, 16, 14));
+    ui->rootLayout->setSpacing(compact ? 8 : 10);
+    ui->headerLayout->setSpacing(compact ? 6 : 8);
+    ui->listLayout->setSpacing(compact ? 6 : 8);
+    ui->emptyLabel->setMargin(compact ? 16 : 24);
     setFixedWidth(widgetWidth);
     setFavorites(favorites);
 
@@ -315,8 +314,8 @@ QWidget *FavoritesWidget::createCard(const ConnectionProfile &favorite)
     });
 
     auto *cardLayout = new QHBoxLayout(card);
-    cardLayout->setContentsMargins(_compact ? QMargins(6, 5, 6, 5) : QMargins(12, 10, 12, 10));
-    cardLayout->setSpacing(_compact ? 6 : 12);
+    cardLayout->setContentsMargins(_compact ? QMargins(10, 7, 10, 7) : QMargins(12, 10, 12, 10));
+    cardLayout->setSpacing(_compact ? 10 : 12);
     cardLayout->addWidget(star);
     cardLayout->addLayout(textColumn, 1);
     cardLayout->addWidget(connectButton);

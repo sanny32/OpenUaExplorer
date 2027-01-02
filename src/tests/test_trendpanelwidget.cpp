@@ -328,6 +328,7 @@ private slots:
     void hoverTracksPositionBetweenSamples();
     void hoverAlongHorizontalLineKeepsPlaque();
     void livePlaqueSurvivesWindowScrolling();
+    void plaqueHidesOnLeaveDeactivateAndScheduledLiveTick();
     void languageChangeKeepsStateDependentTooltips();
     void doubleClickRenamesTab();
     void escapeCancelsTabRename();
@@ -965,6 +966,59 @@ void TestTrendPanelWidget::livePlaqueSurvivesWindowScrolling()
 
     QTest::qWait(1500);
     QVERIFY(plaque->isVisible());
+}
+
+///
+/// \brief Leaving the chart, losing window focus, or ticking after hover-off closes the plaque.
+///
+void TestTrendPanelWidget::plaqueHidesOnLeaveDeactivateAndScheduledLiveTick()
+{
+    TrendPanelWidget panel;
+    panel.resize(800, 600);
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    panel.addNode(QString::fromLatin1(kNodeId), QStringLiteral("Demo"));
+
+    OpcUaDataValue value;
+    value.nodeId = QString::fromLatin1(kNodeId);
+    value.value = 0.5;
+    value.sourceTimestamp = QDateTime::currentDateTime().addSecs(-20);
+    value.status = QStringLiteral("Good");
+    panel.applyLiveValues({value});
+
+    auto *chartView = panel.findChild<QChartView *>();
+    QVERIFY(chartView);
+    QVERIFY(waitForPlotArea(chartView));
+    auto *series = qobject_cast<QLineSeries *>(chartView->chart()->series().constFirst());
+    QVERIFY(series && series->count() > 0);
+    QWidget *plaque = valuePlaque(chartView);
+    QVERIFY(plaque);
+
+    const QPoint onLine = viewportPos(chartView, series, series->at(0));
+
+    // Leaving the viewport hides immediately without waiting for a timer a live tick could cancel.
+    sendMouse(chartView->viewport(), QEvent::MouseMove, onLine, Qt::NoButton, Qt::NoButton);
+    QVERIFY(plaque->isVisible());
+    QEvent leaveEvent(QEvent::Leave);
+    QCoreApplication::sendEvent(chartView->viewport(), &leaveEvent);
+    QVERIFY(!plaque->isVisible());
+
+    // Losing window focus closes the floating tooltip immediately.
+    sendMouse(chartView->viewport(), QEvent::MouseMove, onLine, Qt::NoButton, Qt::NoButton);
+    QVERIFY(plaque->isVisible());
+    QEvent deactivateEvent(QEvent::WindowDeactivate);
+    QCoreApplication::sendEvent(panel.window(), &deactivateEvent);
+    QVERIFY(!plaque->isVisible());
+
+    // Moving off the line inside the viewport still hides even when live updates arrive during the delay.
+    sendMouse(chartView->viewport(), QEvent::MouseMove, onLine, Qt::NoButton, Qt::NoButton);
+    QVERIFY(plaque->isVisible());
+    sendMouse(chartView->viewport(), QEvent::MouseMove, onLine + QPoint(0, 120),
+              Qt::NoButton, Qt::NoButton);
+    value.sourceTimestamp = QDateTime::currentDateTime();
+    value.value = 0.6;
+    panel.applyLiveValues({value});
+    QTRY_VERIFY_WITH_TIMEOUT(!plaque->isVisible(), 2000);
 }
 
 ///

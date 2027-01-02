@@ -25,6 +25,7 @@ TextViewDialog::TextViewDialog(QWidget *parent)
     , ui(new Ui::TextViewDialog)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
 
     // The fixed-pitch system font carries its own point size, which is larger than the
     // one the rest of the application uses, so only the family is taken from it.

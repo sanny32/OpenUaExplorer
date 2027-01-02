@@ -8,9 +8,9 @@
 
 #pragma once
 
-#include <QDialog>
 #include <QVariant>
 
+#include "appbasedialog.h"
 #include "opcua/opcuatypes.h"
 
 namespace Ui {
@@ -20,7 +20,7 @@ class WriteValueDialog;
 ///
 /// \brief Validates and converts a value before writing it to an OPC UA node.
 ///
-class WriteValueDialog : public QDialog
+class WriteValueDialog : public AppBaseDialog
 {
     Q_OBJECT
 

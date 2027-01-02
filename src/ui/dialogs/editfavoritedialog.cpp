@@ -69,6 +69,7 @@ EditFavoriteDialog::EditFavoriteDialog(QWidget *parent)
     , ui(new Ui::EditFavoriteDialog)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
     ui->starIcon->setIcon(QStringLiteral("star"), QSize(20, 20));
     ui->saveButton->setColors(
         { AppColors::accent(), AppColors::accentHover(), AppColors::accentPressed() });

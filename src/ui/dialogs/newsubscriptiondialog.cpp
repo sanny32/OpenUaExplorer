@@ -14,6 +14,7 @@
 
 #include "models/subscriptionitem.h"
 #include "newsubscriptiondialog.h"
+#include "widgets/dialogbuttonbar.h"
 #include "widgets/dialogbuttonbox.h"
 
 namespace {
@@ -44,15 +45,23 @@ NewSubscriptionDialog::NewSubscriptionDialog(QStringList existingNames, QWidget 
     _intervalSpin->setSuffix(QStringLiteral(" ms"));
     _intervalSpin->setValue(defaultIntervalMs);
 
-    auto *form = new QFormLayout;
+    auto *contentArea = new QWidget(this);
+    contentArea->setObjectName(QStringLiteral("contentArea"));
+    auto *form = new QFormLayout(contentArea);
+    form->setContentsMargins(20, 16, 20, 16);
     form->addRow(tr("Name:"), _nameEdit);
     form->addRow(tr("Publishing interval:"), _intervalSpin);
 
     _buttonBox->setStandardButtons(DialogButtonBox::Ok | DialogButtonBox::Cancel);
 
+    auto *buttonBar = new DialogButtonBar(this);
+    buttonBar->setObjectName(QStringLiteral("buttonBar"));
+    buttonBar->contentLayout()->addWidget(_buttonBox);
+
     auto *layout = new QVBoxLayout(this);
-    layout->addLayout(form);
-    layout->addWidget(_buttonBox);
+    layout->addWidget(contentArea);
+    layout->addWidget(buttonBar);
+    setupButtonBar(contentArea, buttonBar);
 
     connect(_nameEdit, &QLineEdit::textChanged, this, &NewSubscriptionDialog::validate);
     connect(_buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);

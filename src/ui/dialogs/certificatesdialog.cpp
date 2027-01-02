@@ -144,6 +144,7 @@ CertificatesDialog::CertificatesDialog(QWidget *parent)
     , ui(new Ui::CertificatesDialog)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
 
     const QString captionStyle = QStringLiteral("color: %1;").arg(AppColors::fieldLabel().name());
     const QList<QLabel *> captions = {

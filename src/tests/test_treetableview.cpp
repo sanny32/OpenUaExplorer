@@ -25,6 +25,7 @@ class TestTreeTableView : public QObject
 
 private slots:
     void headerDefaultsToSingleLineHeight();
+    void headerShrinksBackToSingleLineWhenColumnsWiden();
     void toolTipOnlyShowsForElidedCells();
 };
 
@@ -44,6 +45,38 @@ void TestTreeTableView::headerDefaultsToSingleLineHeight()
 
     const QFontMetrics fm(header->font());
     QVERIFY(header->height() < fm.lineSpacing() * 2 + 14);
+}
+
+///
+/// \brief Widening a previously wrapped tree column restores the header to one-line height.
+///
+void TestTreeTableView::headerShrinksBackToSingleLineWhenColumnsWiden()
+{
+    QStandardItemModel model(0, 2);
+    model.setHorizontalHeaderLabels(
+        {QStringLiteral("Data Type"), QStringLiteral("Actual Interval")});
+
+    TreeTableView view;
+    view.setModel(&model);
+    auto *header = view.headerView();
+    QVERIFY(header);
+
+    view.resize(400, 200);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    header->resizeSection(0, 200);
+    header->resizeSection(1, 200);
+    QCoreApplication::processEvents();
+    const int singleLineHeight = header->height();
+
+    header->resizeSection(1, 70);
+    QCoreApplication::processEvents();
+    QVERIFY(header->height() > singleLineHeight);
+
+    header->resizeSection(1, 200);
+    QCoreApplication::processEvents();
+    QCOMPARE(header->height(), singleLineHeight);
 }
 
 ///

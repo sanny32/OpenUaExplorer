@@ -5,62 +5,114 @@
   <property name="windowTitle">
    <string>Write OPC UA Value</string>
   </property>
-  <layout class="QVBoxLayout" name="verticalLayout">
+  <layout class="QVBoxLayout" name="outerLayout">
+   <property name="spacing">
+    <number>0</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
    <item>
-    <layout class="QFormLayout" name="formLayout">
-     <item row="0" column="0">
-      <widget class="QLabel" name="dataTypeTitleLabel">
-       <property name="text"><string>Data Type:</string></property>
-      </widget>
-     </item>
-     <item row="0" column="1">
-      <widget class="QLabel" name="dataTypeLabel">
-       <property name="text"><string notr="true">-</string></property>
-       <property name="textInteractionFlags"><set>Qt::TextSelectableByMouse</set></property>
-      </widget>
-     </item>
-     <item row="1" column="0">
-      <widget class="QLabel" name="typeLabel">
-       <property name="text"><string>Write Type:</string></property>
-      </widget>
-     </item>
-     <item row="1" column="1">
-      <widget class="QComboBox" name="typeComboBox"/>
-     </item>
-     <item row="2" column="0">
-      <widget class="QLabel" name="arrayLabel">
-       <property name="text"><string>Array:</string></property>
-      </widget>
-     </item>
-     <item row="2" column="1">
-      <widget class="QCheckBox" name="arrayCheckBox">
-       <property name="text"><string>JSON array</string></property>
-      </widget>
-     </item>
-     <item row="3" column="0">
-      <widget class="QLabel" name="enumLabel">
-       <property name="text"><string>Value:</string></property>
-      </widget>
-     </item>
-     <item row="3" column="1">
-      <widget class="QComboBox" name="enumComboBox"/>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <widget class="QPlainTextEdit" name="valueEdit">
-     <property name="minimumSize"><size><width>520</width><height>180</height></size></property>
+    <widget class="QWidget" name="contentArea" native="true">
+     <layout class="QVBoxLayout" name="verticalLayout">
+      <item>
+       <layout class="QFormLayout" name="formLayout">
+        <item row="0" column="0">
+         <widget class="QLabel" name="dataTypeTitleLabel">
+          <property name="text">
+           <string>Data Type:</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="1">
+         <widget class="QLabel" name="dataTypeLabel">
+          <property name="text">
+           <string notr="true">-</string>
+          </property>
+          <property name="textInteractionFlags">
+           <set>Qt::TextSelectableByMouse</set>
+          </property>
+         </widget>
+        </item>
+        <item row="1" column="0">
+         <widget class="QLabel" name="typeLabel">
+          <property name="text">
+           <string>Write Type:</string>
+          </property>
+         </widget>
+        </item>
+        <item row="1" column="1">
+         <widget class="QComboBox" name="typeComboBox" />
+        </item>
+        <item row="2" column="0">
+         <widget class="QLabel" name="arrayLabel">
+          <property name="text">
+           <string>Array:</string>
+          </property>
+         </widget>
+        </item>
+        <item row="2" column="1">
+         <widget class="QCheckBox" name="arrayCheckBox">
+          <property name="text">
+           <string>JSON array</string>
+          </property>
+         </widget>
+        </item>
+        <item row="3" column="0">
+         <widget class="QLabel" name="enumLabel">
+          <property name="text">
+           <string>Value:</string>
+          </property>
+         </widget>
+        </item>
+        <item row="3" column="1">
+         <widget class="QComboBox" name="enumComboBox" />
+        </item>
+       </layout>
+      </item>
+      <item>
+       <widget class="QPlainTextEdit" name="valueEdit">
+        <property name="minimumSize">
+         <size>
+          <width>520</width>
+          <height>180</height>
+         </size>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="messageLabel">
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+        <property name="text">
+         <string />
+        </property>
+       </widget>
+      </item>
+     </layout>
     </widget>
    </item>
    <item>
-    <widget class="QLabel" name="messageLabel">
-     <property name="wordWrap"><bool>true</bool></property>
-     <property name="text"><string/></property>
-    </widget>
-   </item>
-   <item>
-    <widget class="DialogButtonBox" name="buttonBox">
-     <property name="standardButtons"><set>QDialogButtonBox::Cancel|QDialogButtonBox::Ok</set></property>
+    <widget class="DialogButtonBar" name="buttonBar" native="true">
+     <layout class="QHBoxLayout" name="buttonBarLayout">
+      <item>
+       <widget class="DialogButtonBox" name="buttonBox">
+        <property name="standardButtons">
+         <set>QDialogButtonBox::Cancel|QDialogButtonBox::Ok</set>
+        </property>
+       </widget>
+      </item>
+     </layout>
     </widget>
    </item>
   </layout>
@@ -71,7 +123,13 @@
    <extends>QDialogButtonBox</extends>
    <header>widgets/dialogbuttonbox.h</header>
   </customwidget>
+  <customwidget>
+   <class>DialogButtonBar</class>
+   <extends>QWidget</extends>
+   <header>widgets/dialogbuttonbar.h</header>
+   <container>1</container>
+  </customwidget>
  </customwidgets>
- <resources/>
- <connections/>
+ <resources />
+ <connections />
 </ui>

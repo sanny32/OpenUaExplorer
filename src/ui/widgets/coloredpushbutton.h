@@ -50,6 +50,12 @@ public:
     ///
     void clearColors();
 
+    ///
+    /// \brief Reports whether custom colouring is currently active.
+    /// \return True when setColors() is in effect.
+    ///
+    bool isColored() const;
+
 protected:
     void changeEvent(QEvent *event) override;
     void paintEvent(QPaintEvent *event) override;

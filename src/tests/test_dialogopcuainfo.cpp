@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QPixmap>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
@@ -20,6 +21,7 @@
 #include "application.h"
 #include "appsettings.h"
 #include "dialogs/dialogopcuainfo.h"
+#include "opcua/qtopcuaconnectionmanager.h"
 #include "settingsstore.h"
 
 ///
@@ -37,6 +39,8 @@ private slots:
     void logoStaysVisibleOnDarkPalette();
     void exposesExternalLinks();
     void copiesDiagnosticSummary();
+    void showsAllSectionsWithoutScrolling();
+    void openingAlongsideActiveConnectionManagerDoesNotCrash();
 
 private:
     QTemporaryDir _settingsDirectory;
@@ -174,6 +178,42 @@ void TestDialogOpcUaInfo::copiesDiagnosticSummary()
     QVERIFY(clipboardText.contains(QStringLiteral("Security Policies:")));
     QVERIFY(clipboardText.contains(QStringLiteral("OPC UA Specification: Part 1-14")));
     QVERIFY(clipboardText.contains(QStringLiteral("https://opcfoundation.org")));
+}
+
+///
+/// \brief All sections fit directly inside the dialog without a scroll area.
+///
+void TestDialogOpcUaInfo::showsAllSectionsWithoutScrolling()
+{
+    DialogOpcUaInfo dialog;
+    QVERIFY(!dialog.findChild<QScrollArea *>());
+
+    dialog.show();
+    QCoreApplication::processEvents();
+    QVERIFY(dialog.height() >= dialog.minimumSizeHint().height());
+
+    auto *lastLink = dialog.findChild<QLabel *>(QStringLiteral("specificationLinkLabel"));
+    auto *content = dialog.findChild<QWidget *>(QStringLiteral("contentArea"));
+    QVERIFY(lastLink && content);
+    QVERIFY(lastLink->mapTo(content, lastLink->rect().bottomLeft()).y() <= content->height());
+    dialog.hide();
+}
+
+///
+/// \brief Opening OPC UA Info while a connection manager holds a client must not double-free plugins.
+///
+void TestDialogOpcUaInfo::openingAlongsideActiveConnectionManagerDoesNotCrash()
+{
+    QtOpcUaConnectionManager manager;
+    const QStringList backends = manager.availableBackends();
+    if (backends.isEmpty())
+        QSKIP("No Qt OPC UA backend available.");
+
+    QVERIFY(manager.prepareDiscovery(backends.first()));
+    {
+        DialogOpcUaInfo dialog;
+        QVERIFY(!dialog.supportedSecurityPolicies().isEmpty());
+    }
 }
 
 ///

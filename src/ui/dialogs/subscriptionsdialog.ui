@@ -13,27 +13,54 @@
   <property name="windowTitle">
    <string>Subscriptions</string>
   </property>
-  <layout class="QVBoxLayout" name="verticalLayout">
+  <layout class="QVBoxLayout" name="outerLayout">
+   <property name="spacing">
+    <number>0</number>
+   </property>
    <property name="leftMargin">
-    <number>12</number>
+    <number>0</number>
    </property>
    <property name="topMargin">
-    <number>12</number>
+    <number>0</number>
    </property>
    <property name="rightMargin">
-    <number>12</number>
+    <number>0</number>
    </property>
    <property name="bottomMargin">
-    <number>12</number>
+    <number>0</number>
    </property>
    <item>
-    <widget class="SubscriptionsWidget" name="subscriptionsWidget" native="true"/>
+    <widget class="QWidget" name="contentArea" native="true">
+     <layout class="QVBoxLayout" name="verticalLayout">
+      <property name="leftMargin">
+       <number>12</number>
+      </property>
+      <property name="topMargin">
+       <number>12</number>
+      </property>
+      <property name="rightMargin">
+       <number>12</number>
+      </property>
+      <property name="bottomMargin">
+       <number>12</number>
+      </property>
+      <item>
+       <widget class="SubscriptionsWidget" name="subscriptionsWidget" native="true" />
+      </item>
+     </layout>
+    </widget>
    </item>
    <item>
-    <widget class="DialogButtonBox" name="buttonBox">
-     <property name="standardButtons">
-      <set>QDialogButtonBox::Close</set>
-     </property>
+    <widget class="DialogButtonBar" name="buttonBar" native="true">
+     <layout class="QHBoxLayout" name="buttonBarLayout">
+      <item>
+       <widget class="DialogButtonBox" name="buttonBox">
+        <property name="standardButtons">
+         <set>QDialogButtonBox::Close</set>
+        </property>
+       </widget>
+      </item>
+     </layout>
     </widget>
    </item>
   </layout>
@@ -50,7 +77,13 @@
    <extends>QDialogButtonBox</extends>
    <header>widgets/dialogbuttonbox.h</header>
   </customwidget>
+  <customwidget>
+   <class>DialogButtonBar</class>
+   <extends>QWidget</extends>
+   <header>widgets/dialogbuttonbar.h</header>
+   <container>1</container>
+  </customwidget>
  </customwidgets>
- <resources/>
- <connections/>
+ <resources />
+ <connections />
 </ui>

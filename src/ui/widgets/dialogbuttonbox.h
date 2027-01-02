@@ -21,9 +21,9 @@ class QPushButton;
 ///
 /// Drop-in replacement for QDialogButtonBox: the standard buttons keep their roles,
 /// translated text and accepted()/rejected() wiring, but render through
-/// ColoredPushButton. The Apply button is painted with the application accent colour
-/// by default, Ok and Cancel share the wider button's minimum width, and any button
-/// can be given an explicit colour set.
+/// ColoredPushButton. One primary action button is painted with the application accent
+/// colour and marked as the default button automatically, Ok and Cancel share the wider
+/// button's minimum width, and any button can be given an explicit colour set.
 ///
 class DialogButtonBox : public QDialogButtonBox
 {
@@ -79,6 +79,12 @@ public:
     ///
     void clearButtonColors(StandardButton which);
 
+    ///
+    /// \brief Marks a standard button as the single primary accent and default button.
+    /// \param which Standard button to promote, or NoButton to clear primary emphasis.
+    ///
+    void setPrimaryButton(StandardButton which);
+
 protected:
     ///
     /// \brief Refreshes button text and sizing after relevant UI changes.
@@ -93,4 +99,5 @@ private:
 
     QHash<int, ColoredPushButton *> _standardButtons;
     QHash<int, QString> _standardTexts;
+    StandardButton _primaryButton = NoButton;
 };

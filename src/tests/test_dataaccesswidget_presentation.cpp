@@ -19,6 +19,7 @@ class TestDataAccessWidgetPresentation : public QObject
     Q_OBJECT
 
 private slots:
+    void defaultHeaderFitsOnSingleLine();
     void numberColumnExpandsToFitItsContents();
     void valueAndStatusColumnsShareTheStateDelegate();
     void selectedStatusUsesContrastText();
@@ -30,6 +31,24 @@ private slots:
     void selectedRowsStillShowTheChangeWash();
     void fastSubscriptionsFadeWithinTheirInterval();
 };
+
+///
+/// \brief All default Data Access columns fit on a single header line without wrapping.
+///
+void TestDataAccessWidgetPresentation::defaultHeaderFitsOnSingleLine()
+{
+    DataAccessWidget widget;
+    auto *view = widget.findChild<QTreeView *>(QStringLiteral("dataView"));
+    QVERIFY(view);
+
+    widget.resize(1200, 300);
+    widget.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&widget));
+    QCoreApplication::processEvents();
+
+    const QFontMetrics fm(view->header()->font());
+    QVERIFY(view->header()->height() < fm.lineSpacing() * 2 + 14);
+}
 
 ///
 /// \brief The row-number column grows when its contents need more than the initial width.

@@ -9,6 +9,7 @@
 #include <QBrush>
 #include <QColor>
 #include <QCoreApplication>
+#include <QFrame>
 #include <QHeaderView>
 #include <QImage>
 #include <QItemSelectionModel>
@@ -18,13 +19,17 @@
 #include <QSet>
 #include <QStandardItemModel>
 #include <QStyleFactory>
+#include <QStyleOptionDockWidget>
 #include <QStyleOptionFocusRect>
 #include <QTableView>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QTest>
 #include <QTreeView>
 #include <QWidget>
 
 #include "application.h"
+#include "macpalette.h"
 #include "style/appstyle.h"
 #include "style/macappstyle.h"
 #include "style/macthemefactory.h"
@@ -44,11 +49,19 @@ class TestAppStyle : public QObject
 private slots:
     void headerSeparators_data();
     void headerSeparators();
+    void dockWidgetTitleUsesBoldTextAndDistinctBackground_data();
+    void dockWidgetTitleUsesBoldTextAndDistinctBackground();
+    void dockWidgetSeparatorUsesSplitterColors_data();
+    void dockWidgetSeparatorUsesSplitterColors();
+    void styledPanelFramePaintsCardBackdrop_data();
+    void styledPanelFramePaintsCardBackdrop();
+    void selectedTabHasNoBottomShadowSeam_data();
+    void selectedTabHasNoBottomShadowSeam();
     void macSplitButtonSharesOneBezel();
     void mutedLabelSurvivesPolish();
     void centeredCellsKeepTheModelForeground();
     void autoRaiseToolButtonsHaveNoMacBezel();
-    void macWindowBackgroundMatchesOpenUaSim();
+    void macWindowBackgroundUsesNeutralChrome();
     void stripedViewsKeepTheSystemSelectionColor();
     void unstripedViewsUseTheSystemSelectionColor();
     void nativeUnstripedViewsIgnoreTheSystemSelectionColor();
@@ -280,6 +293,41 @@ int colorPixelCount(const QImage &image, const QColor &color)
     return count;
 }
 
+///
+/// \brief Sums lightness contrast against a background over a region, measuring glyph ink weight.
+/// \param image Rendered image.
+/// \param region Region to sample.
+/// \param background Background colour to measure contrast against.
+/// \return Total lightness delta across the region.
+///
+qint64 textInkWeight(const QImage &image, const QRect &region, const QColor &background)
+{
+    qint64 total = 0;
+    for (int y = region.top(); y <= region.bottom(); ++y) {
+        for (int x = region.left(); x <= region.right(); ++x)
+            total += qAbs(image.pixelColor(x, y).lightness() - background.lightness());
+    }
+    return total;
+}
+
+///
+/// \brief Paints a horizontal dock-widget resize handle and returns its midpoint colour.
+/// \param style Style rendering the primitive.
+/// \param state Style state flags (normal or hovered).
+/// \return Rendered pixel colour at the separator midpoint.
+///
+QColor paintDockSeparator(const QStyle &style, QStyle::State state)
+{
+    QStyleOption option;
+    option.rect = QRect(0, 0, 40, 1);
+    option.state = state;
+    QImage image(option.rect.size(), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    style.drawPrimitive(QStyle::PE_IndicatorDockWidgetResizeHandle, &option, &painter);
+    return image.pixelColor(20, 0);
+}
+
 } // namespace
 
 #if defined(HAVE_QLEMENTINE_APP_STYLE)
@@ -502,6 +550,195 @@ void TestAppStyle::headerSeparators()
 }
 
 ///
+/// \brief Exercises dock-title painting for both Qlementine-based styles.
+///
+void TestAppStyle::dockWidgetTitleUsesBoldTextAndDistinctBackground_data()
+{
+    QTest::addColumn<bool>("mac");
+    QTest::newRow("mac") << true;
+    QTest::newRow("qlementine") << false;
+}
+
+///
+/// \brief Dock panel titles stand out from the window chrome with a darker fill and bold text.
+///
+void TestAppStyle::dockWidgetTitleUsesBoldTextAndDistinctBackground()
+{
+#if defined(HAVE_QLEMENTINE_APP_STYLE)
+    QFETCH(bool, mac);
+    MacAppStyle macStyle;
+    QlementineAppStyle regularStyle;
+    QlementineAppStyle &style = mac ? static_cast<QlementineAppStyle &>(macStyle) : regularStyle;
+
+    QStyleOptionDockWidget option;
+    option.rect = QRect(0, 0, 220, 24);
+    option.title = QStringLiteral("Address Space");
+
+    QFont baseFont;
+    baseFont.setPointSize(13);
+    baseFont.setBold(false);
+
+    QImage actual(option.rect.size(), QImage::Format_ARGB32_Premultiplied);
+    actual.fill(Qt::transparent);
+    {
+        QPainter painter(&actual);
+        painter.setFont(baseFont);
+        static_cast<const QStyle &>(style).drawControl(
+            QStyle::CE_DockWidgetTitle, &option, &painter);
+    }
+
+    const QColor titleBg = actual.pixelColor(200, 12);
+    const QColor windowBg = style.theme().palette.color(QPalette::Window);
+    QVERIFY(titleBg != windowBg);
+    if (mac) {
+        const QRgb expected = theApp() && theApp()->theme().isDark()
+            ? MacPalette::Dark::kDockTitle
+            : MacPalette::Light::kDockTitle;
+        QCOMPARE(titleBg, QColor(expected));
+    } else {
+        QCOMPARE(titleBg, style.theme().backgroundColorMain3);
+    }
+
+    const QRect textRect = option.rect.adjusted(6, 0, -42, 0);
+    QImage regularText(option.rect.size(), QImage::Format_ARGB32_Premultiplied);
+    regularText.fill(titleBg);
+    {
+        QPainter painter(&regularText);
+        painter.setFont(baseFont);
+        painter.setPen(style.theme().secondaryColor);
+        painter.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine,
+                         option.title);
+    }
+
+    const QRect sampleRect = textRect.adjusted(0, 0, 0, -1);
+    QVERIFY(textInkWeight(actual, sampleRect, titleBg)
+            > textInkWeight(regularText, sampleRect, titleBg));
+#else
+    QSKIP("Built without the Qlementine application style.");
+#endif
+}
+
+///
+/// \brief Exercises dock-separator painting for both Qlementine-based styles.
+///
+void TestAppStyle::dockWidgetSeparatorUsesSplitterColors_data()
+{
+    QTest::addColumn<bool>("mac");
+    QTest::newRow("mac") << true;
+    QTest::newRow("qlementine") << false;
+}
+
+///
+/// \brief Dock resize handles paint visible border lines that intensify on hover.
+///
+void TestAppStyle::dockWidgetSeparatorUsesSplitterColors()
+{
+#if defined(HAVE_QLEMENTINE_APP_STYLE)
+    QFETCH(bool, mac);
+    MacAppStyle macStyle;
+    QlementineAppStyle regularStyle;
+    QlementineAppStyle &style = mac ? static_cast<QlementineAppStyle &>(macStyle) : regularStyle;
+
+    const QColor normal = paintDockSeparator(style, QStyle::State_Enabled);
+    const QColor hovered = paintDockSeparator(style, QStyle::State_Enabled | QStyle::State_MouseOver);
+    QCOMPARE(normal, style.theme().borderColor);
+    QCOMPARE(hovered, style.theme().borderColorHovered);
+    QVERIFY(hovered != normal);
+#else
+    QSKIP("Built without the Qlementine application style.");
+#endif
+}
+
+///
+/// \brief Exercises StyledPanel QFrame rendering for both Qlementine-based styles.
+///
+void TestAppStyle::styledPanelFramePaintsCardBackdrop_data()
+{
+    QTest::addColumn<bool>("mac");
+    QTest::newRow("mac") << true;
+    QTest::newRow("qlementine") << false;
+}
+
+///
+/// \brief Plain QFrame::StyledPanel cards paint a visible fill and border instead of staying blank.
+///
+void TestAppStyle::styledPanelFramePaintsCardBackdrop()
+{
+#if defined(HAVE_QLEMENTINE_APP_STYLE)
+    QFETCH(bool, mac);
+    MacAppStyle macStyle;
+    QlementineAppStyle regularStyle;
+    QlementineAppStyle &style = mac ? static_cast<QlementineAppStyle &>(macStyle) : regularStyle;
+
+    QFrame frame;
+    frame.setStyle(&style);
+    frame.setFrameShape(QFrame::StyledPanel);
+    frame.resize(160, 60);
+
+    QImage image(frame.size(), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    frame.render(&image);
+
+    QVERIFY(image.pixelColor(80, 30).alpha() > 0);
+    QCOMPARE(image.pixelColor(80, 0), style.theme().borderColor);
+    QVERIFY(image.pixelColor(80, 30) != style.theme().borderColor);
+#else
+    QSKIP("Built without the Qlementine application style.");
+#endif
+}
+
+///
+/// \brief Exercises selected-tab baseline rendering for both Qlementine-based styles.
+///
+void TestAppStyle::selectedTabHasNoBottomShadowSeam_data()
+{
+    QTest::addColumn<bool>("mac");
+    QTest::newRow("mac") << true;
+    QTest::newRow("qlementine") << false;
+}
+
+///
+/// \brief Selected north tabs do not cast a drop shadow below their baseline into the tab pane.
+///
+void TestAppStyle::selectedTabHasNoBottomShadowSeam()
+{
+#if defined(HAVE_QLEMENTINE_APP_STYLE)
+    QFETCH(bool, mac);
+    MacAppStyle macStyle;
+    QlementineAppStyle regularStyle;
+    QlementineAppStyle &style = mac ? static_cast<QlementineAppStyle &>(macStyle) : regularStyle;
+
+    QTabWidget tabs;
+    tabs.setStyle(&style);
+    tabs.tabBar()->setStyle(&style);
+    tabs.addTab(new QWidget(), QStringLiteral("About"));
+    tabs.addTab(new QWidget(), QStringLiteral("Authors"));
+    tabs.tabBar()->setMinimumHeight(44);
+    tabs.resize(320, 160);
+    tabs.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tabs));
+    QCoreApplication::processEvents();
+
+    QImage image(tabs.size(), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    tabs.render(&image);
+
+    const QRect tabRect = tabs.tabBar()->tabRect(0);
+    const int tabCenterX = tabs.tabBar()->pos().x() + tabRect.center().x();
+    const int seamTopY = tabs.tabBar()->pos().y() + tabRect.bottom() + 1;
+    const QColor paneColor = image.pixelColor(tabCenterX, seamTopY + 20);
+    for (int dy = 0; dy < 6; ++dy)
+        QCOMPARE(image.pixelColor(tabCenterX, seamTopY + dy), paneColor);
+
+    tabs.hide();
+    tabs.tabBar()->setStyle(nullptr);
+    tabs.setStyle(nullptr);
+#else
+    QSKIP("Built without the Qlementine application style.");
+#endif
+}
+
+///
 /// \brief The menu arrow shares both the fill and outer border of the main action.
 ///
 void TestAppStyle::macSplitButtonSharesOneBezel()
@@ -553,14 +790,14 @@ void TestAppStyle::mutedLabelSurvivesPolish()
 }
 
 ///
-/// \brief Keeps the macOS light window background consistent with OpenUaSim.
+/// \brief Keeps the macOS light window background on its neutral chrome shade.
 ///
-void TestAppStyle::macWindowBackgroundMatchesOpenUaSim()
+void TestAppStyle::macWindowBackgroundUsesNeutralChrome()
 {
 #if defined(HAVE_QLEMENTINE_APP_STYLE)
     const auto light = MacThemeFactory::makeLightTheme();
     const auto dark = MacThemeFactory::makeDarkTheme();
-    const QColor background(0xf1f3f6);
+    const QColor background(0xececec);
     QCOMPARE(light.backgroundColorMain2, background);
     QCOMPARE(light.backgroundColorTabBar, background);
     for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {

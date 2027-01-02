@@ -25,6 +25,7 @@ NodeSetExportDialog::NodeSetExportDialog(OpcUaBackend *backend, const QString &n
     : AppBaseDialog(parent), ui(new Ui::NodeSetExportDialog), _backend(backend), _nodeId(nodeId), _path(path)
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
     setMinimumWidth(fontMetrics().averageCharWidth() * 64);
     auto policy = ui->progress->sizePolicy();
     policy.setRetainSizeWhenHidden(true);

@@ -70,6 +70,7 @@ NamespaceInspectorDialog::NamespaceInspectorDialog(OpcUaBackend *service,
     , _model(new QStandardItemModel(this))
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
 
     _model->setColumnCount(ColumnCount);
     _model->setHorizontalHeaderLabels({ QStringLiteral("ns"), tr("URI"), tr("Nodes"), tr("Namespace") });

@@ -142,6 +142,22 @@ void TableView::applyFullTextHorizontalScroll()
 }
 
 ///
+/// \brief Updates header geometry whenever the wrapped header height changes.
+/// \param event Event being delivered.
+/// \return True when the event was consumed.
+///
+bool TableView::event(QEvent *event)
+{
+    if (event->type() == QEvent::LayoutRequest) {
+        if (QHeaderView *header = horizontalHeader();
+            header && header->isVisibleTo(this) && header->height() != header->sizeHint().height()) {
+            updateGeometries();
+        }
+    }
+    return QTableView::event(event);
+}
+
+///
 /// \brief Shows a tooltip only when a cell's text is elided.
 /// \param event Viewport event being handled.
 /// \return True when the event was consumed.

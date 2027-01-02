@@ -211,15 +211,19 @@ void drawButton(QPainter *painter, const QPushButton *button, const QStyleOption
 QColor stateBackgroundColor(const ColoredPushButton::Colors &colors, const QPalette &palette,
                             bool enabled, bool down, bool hovered, ButtonStyle style)
 {
-    QColor bg = colors.base;
-    if (down)
-        bg = colors.pressed;
-    else if (hovered)
-        bg = colors.hover;
-    else if (!enabled && style == ButtonStyle::Fusion)
-        bg = palette.color(QPalette::Disabled, QPalette::Button);
+    if (!enabled) {
+        if (style == ButtonStyle::Fusion)
+            return palette.color(QPalette::Disabled, QPalette::Button);
+        QColor disabled = colors.base;
+        disabled.setAlpha(110);
+        return disabled;
+    }
 
-    return bg;
+    if (down)
+        return colors.pressed;
+    if (hovered)
+        return colors.hover;
+    return colors.base;
 }
 
 namespace Generic {
@@ -232,16 +236,10 @@ namespace Generic {
 ///
 void drawButton(QPainter *painter, const QPushButton *button, const QColor &bg)
 {
-    const QRectF buttonRect = button->rect().adjusted(1, 1, -1, -1);
+    const QRectF buttonRect = QRectF(button->rect()).adjusted(0.5, 0.5, -0.5, -0.5);
     QPainterPath path;
-    path.addRoundedRect(buttonRect, 4, 4);
-
+    path.addRoundedRect(buttonRect, 6.0, 6.0);
     painter->fillPath(path, bg);
-
-    if (button->hasFocus()) {
-        painter->setPen(QPen(bg.lighter(160), 1.5));
-        painter->drawPath(path);
-    }
 }
 
 }
@@ -317,6 +315,15 @@ void ColoredPushButton::clearColors()
 }
 
 ///
+/// \brief Reports whether custom colouring is currently active.
+/// \return True when setColors() is in effect.
+///
+bool ColoredPushButton::isColored() const
+{
+    return _colored;
+}
+
+///
 /// \brief Re-applies the theme-appropriate colours when the palette changes.
 /// \param event Change event being handled.
 ///
@@ -370,9 +377,14 @@ void ColoredPushButton::paintEvent(QPaintEvent *event)
         break;
     }
 
-    p.setPen(enabled || style != ButtonStyle::Fusion
-                 ? _colors.text
-                 : palette().color(QPalette::Disabled, QPalette::ButtonText));
+    QColor textColor = _colors.text;
+    if (!enabled) {
+        if (style == ButtonStyle::Fusion)
+            textColor = palette().color(QPalette::Disabled, QPalette::ButtonText);
+        else
+            textColor.setAlpha(180);
+    }
+    p.setPen(textColor);
     p.drawText(rect(), Qt::AlignCenter, text());
 }
 

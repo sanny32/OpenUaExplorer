@@ -69,6 +69,7 @@ NodeMonitorDialog::NodeMonitorDialog(OpcUaBackend *service, QWidget *parent)
     , _chart(ChartViewFactory::createChartView(this))
 {
     ui->setupUi(this);
+    setupButtonBar(ui->contentArea, ui->buttonBar);
     setTimestampMode(AppSettings().timestampMode());
     if (auto *app = qobject_cast<Application *>(qApp))
         connect(app, &Application::timestampModeChanged, this, &NodeMonitorDialog::setTimestampMode);
