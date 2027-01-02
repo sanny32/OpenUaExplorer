@@ -81,6 +81,8 @@ SettingsDialog::SettingsDialog(QWidget *parent)
             ui->reconnectIntervalSpin, &QWidget::setEnabled);
     connect(ui->reconnectIntervalSpin, &QSpinBox::valueChanged,
             this, &SettingsDialog::markDirty);
+    connect(ui->showRootCheck, &QAbstractButton::toggled,
+            this, &SettingsDialog::markDirty);
     connect(ui->highlightChangesCheck, &QAbstractButton::toggled,
             this, &SettingsDialog::markDirty);
     connect(ui->recursiveFolderDropCheck, &QAbstractButton::toggled,
@@ -191,6 +193,7 @@ void SettingsDialog::loadSettings()
     ui->reconnectIntervalSpin->setValue(settings.reconnectIntervalSeconds());
     ui->reconnectIntervalLabel->setEnabled(ui->reconnectCheck->isChecked());
     ui->reconnectIntervalSpin->setEnabled(ui->reconnectCheck->isChecked());
+    ui->showRootCheck->setChecked(settings.showRoot());
     ui->highlightChangesCheck->setChecked(settings.highlightValueChanges());
     ui->recursiveFolderDropCheck->setChecked(settings.recursiveFolderDrop());
     ui->folderDropMaxNodesSpin->setRange(AppSettings::minFolderDropMaxNodes,
@@ -236,6 +239,7 @@ void SettingsDialog::applyChanges()
         theApp()->theme().setColorSchemePreference(selectedThemeMode());
 
     theApp()->setTimestampMode(selectedTimestampMode());
+    theApp()->setShowRoot(ui->showRootCheck->isChecked());
     theApp()->setHighlightValueChanges(ui->highlightChangesCheck->isChecked());
     theApp()->setInlineArrayElements(ui->inlineArrayElementsSpin->value());
     theApp()->setMaxLogRows(ui->maxLogRowsSpin->value());

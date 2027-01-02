@@ -13,6 +13,7 @@
 #include <QDockWidget>
 
 #include "addressspacemodule.h"
+#include "application.h"
 #include "appsettings.h"
 #include "dataaccessmodule.h"
 #include "featurehost.h"
@@ -49,6 +50,8 @@ void AddressSpaceFeature::initialize(FeatureHost &host)
 void AddressSpaceFeature::createDocks(FeatureHost &host)
 {
     _widget = new AddressSpaceWidget;
+    if (auto *app = qobject_cast<Application *>(qApp))
+        QObject::connect(app, &Application::showRootChanged, _widget, &AddressSpaceWidget::setRootVisible);
     _addressDock = new QDockWidget(
         QCoreApplication::translate("AddressSpaceFeature", "Address Space"),
         host.mainWindow());

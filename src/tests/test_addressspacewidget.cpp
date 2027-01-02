@@ -39,6 +39,7 @@ class TestAddressSpaceWidget : public QObject
 private slots:
     void exportScopeAndDefaults();
     void exportPathBelowCounter();
+    void rootVisibilityPreservesNavigation();
     void selectionRefreshesReferences();
     void searchRequestsSubtreeCrawl();
     void searchSpinnerReplacesClearButton();
@@ -185,11 +186,51 @@ QString NodeInfoTranslator::translate(const char *context, const char *sourceTex
 } // namespace
 
 ///
+/// \brief Toggling Root preserves loaded branches and keeps selection on a visible row.
+///
+void TestAddressSpaceWidget::rootVisibilityPreservesNavigation()
+{
+    AddressSpaceWidget widget;
+    auto *tree = widget.findChild<QTreeView *>(QStringLiteral("addressTree"));
+    QVERIFY(tree);
+    const auto root = makeNode(QStringLiteral("ns=0;i=84"), QStringLiteral("Root"), {}, true);
+    const auto objects = makeNode(QStringLiteral("ns=0;i=85"), QStringLiteral("Objects"), {}, true);
+    const auto level = makeNode(QStringLiteral("ns=2;s=Level"), QStringLiteral("Level"));
+    QSignalSpy browse(&widget, &AddressSpaceWidget::browseRequested);
+    widget.setRootNode(root);
+    const QModelIndex rootIndex = tree->model()->index(0, 0);
+    QCOMPARE(tree->rootIndex(), rootIndex);
+    QCOMPARE(browse.size(), 1);
+    widget.restoreExpansion({root.nodeId}, root.nodeId);
+    widget.setBrowseChildren(root.nodeId, {objects}, {});
+    QCOMPARE(widget.selectedNode().nodeId, objects.nodeId);
+
+    widget.setRootVisible(true);
+    QVERIFY(!tree->rootIndex().isValid());
+    QVERIFY(tree->isExpanded(rootIndex));
+    tree->setCurrentIndex(rootIndex);
+    widget.setRootVisible(false);
+    QCOMPARE(widget.selectedNode().nodeId, objects.nodeId);
+    widget.restoreExpansion({root.nodeId, objects.nodeId}, level.nodeId);
+    QCOMPARE(browse.size(), 2);
+    QCOMPARE(browse.last().first().toString(), objects.nodeId);
+    widget.setBrowseChildren(objects.nodeId, {level}, {});
+    QCOMPARE(widget.selectedNode().nodeId, level.nodeId);
+    const auto expanded = widget.expandedNodeIds();
+    widget.setRootVisible(true);
+    widget.setRootVisible(false);
+    QCOMPARE(widget.expandedNodeIds(), expanded);
+    QCOMPARE(widget.selectedNode().nodeId, level.nodeId);
+    QCOMPARE(browse.size(), 2);
+}
+
+///
 /// \brief Selecting another node replaces the references table instead of leaving stale rows.
 ///
 void TestAddressSpaceWidget::selectionRefreshesReferences()
 {
     AddressSpaceWidget widget;
+    widget.setRootVisible(true);
     auto *tree = widget.findChild<QTreeView *>(QStringLiteral("addressTree"));
     auto *references = widget.findChild<QTableView *>(QStringLiteral("referencesTable"));
     QVERIFY(tree);
@@ -376,6 +417,7 @@ void TestAddressSpaceWidget::searchRevealsMatchAsBrowseResultsArrive()
 void TestAddressSpaceWidget::searchReportsMissingNode()
 {
     AddressSpaceWidget widget;
+    widget.setRootVisible(true);
     auto *searchEdit = widget.findChild<QLineEdit *>(QStringLiteral("searchEdit"));
     auto *spinner = widget.findChild<SpinnerAction *>();
     QVERIFY(searchEdit);

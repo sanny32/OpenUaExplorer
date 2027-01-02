@@ -47,6 +47,7 @@ private slots:
     void categoryListSelectsPages();
     void restoreLastSessionCheckPersists();
     void reconnectSettingsPersistAndGateTheInterval();
+    void showRootCheckPersists();
     void highlightChangesCheckPersists();
     void recursiveFolderDropCheckPersists();
     void folderDropLimitSpinPersists();
@@ -312,6 +313,31 @@ void TestSettingsDialog::reconnectSettingsPersistAndGateTheInterval()
     QVERIFY(!interval->isEnabled());
     buttons->button(QDialogButtonBox::Apply)->click();
     QVERIFY(!AppSettings().reconnectEnabled());
+}
+
+///
+/// \brief Root is hidden by default and Apply publishes the persisted preference.
+///
+void TestSettingsDialog::showRootCheckPersists()
+{
+    SettingsDialog dialog;
+    auto *check = dialog.findChild<QCheckBox *>(QStringLiteral("showRootCheck"));
+    auto *buttons = dialog.findChild<DialogButtonBox *>(QStringLiteral("buttonBox"));
+    QVERIFY(check);
+    QVERIFY(buttons);
+    QVERIFY(!check->isChecked());
+
+    QSignalSpy spy(theApp(), &Application::showRootChanged);
+    check->setChecked(true);
+    QVERIFY(buttons->button(QDialogButtonBox::Apply)->isEnabled());
+    buttons->button(QDialogButtonBox::Apply)->click();
+
+    QVERIFY(AppSettings().showRoot());
+    QCOMPARE(spy.size(), 1);
+    QVERIFY(spy.first().first().toBool());
+
+    QVERIFY(SettingsDialog().findChild<QCheckBox *>(
+        QStringLiteral("showRootCheck"))->isChecked());
 }
 
 ///

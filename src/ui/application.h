@@ -47,6 +47,12 @@ public:
     void setTimestampMode(AppSettings::TimestampMode mode);
 
     ///
+    /// \brief Persists Root visibility and notifies open address-space views.
+    /// \param visible True to show Root above its children.
+    ///
+    void setShowRoot(bool visible);
+
+    ///
     /// \brief Persists the value-change highlight preference and notifies listeners.
     /// \param enabled True to highlight value changes in the data-access table.
     ///
@@ -97,6 +103,12 @@ signals:
     /// \param mode The newly applied timestamp mode.
     ///
     void timestampModeChanged(AppSettings::TimestampMode mode);
+
+    ///
+    /// \brief Emitted when Root visibility changes in the address space.
+    /// \param visible True to show Root above its children.
+    ///
+    void showRootChanged(bool visible);
 
     ///
     /// \brief Emitted when the value-change highlight preference changes.

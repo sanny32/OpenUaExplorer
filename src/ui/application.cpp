@@ -142,6 +142,19 @@ void Application::setTimestampMode(AppSettings::TimestampMode mode)
 }
 
 ///
+/// \brief Persists Root visibility and notifies open address-space views.
+/// \param visible True to show Root above its children.
+///
+void Application::setShowRoot(bool visible)
+{
+    AppSettings settings;
+    if (settings.showRoot() == visible)
+        return;
+    settings.setShowRoot(visible);
+    emit showRootChanged(visible);
+}
+
+///
 /// \brief Persists the value-change highlight preference and notifies listeners.
 /// \param enabled True to highlight value changes in the data-access table.
 ///

@@ -3634,6 +3634,14 @@ Do you want to save them?</source>
 <context>
     <name>SettingsDialog</name>
     <message>
+        <source>Address Space</source>
+        <translation>Адресное пространство</translation>
+    </message>
+    <message>
+        <source>Show Root</source>
+        <translation>Отображать Root</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Настройки</translation>
     </message>

@@ -52,7 +52,13 @@ public:
     ~AddressSpaceWidget() override;
 
     ///
-    /// \brief Sets the tree's root node and selects it.
+    /// \brief Changes the visible top level without rebuilding the address space.
+    /// \param visible True to show Root above its children.
+    ///
+    void setRootVisible(bool visible);
+
+    ///
+    /// \brief Starts browsing at Root using the configured visibility.
     /// \param root Root folder information.
     ///
     void setRootNode(const OpcUaNodeInfo &root);
@@ -312,5 +318,6 @@ private:
     QString                 _searchPattern;
     bool                    _searchMatched = false;
     bool                    _searching = false;
+    bool                    _rootVisible;
     bool                    _offline = false;
 };

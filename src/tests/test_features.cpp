@@ -40,6 +40,7 @@ private slots:
 
     void builtinFeaturesContributeExpectedDocks();
     void addressSpaceRootNameIsNotTranslated();
+    void rootVisibilityUpdatesOpenTree();
     void signalTreeRequestRevealsLoadedNodeAndDock();
     void selectionContextPublishesOnlyCurrentDetails();
     void selectionContextRequestsHistoryOnlyForHistorizingNodes();
@@ -163,6 +164,33 @@ void TestFeatures::addressSpaceRootNameIsNotTranslated()
     QCoreApplication::removeTranslator(&translator);
 
     QCOMPARE(rootName, QStringLiteral("Root"));
+}
+
+///
+/// \brief The application preference reaches both open and newly created trees.
+///
+void TestFeatures::rootVisibilityUpdatesOpenTree()
+{
+    MainWindow window;
+    auto *features = window.findChild<FeatureManager *>();
+    auto *tree = window.findChild<QTreeView *>(QStringLiteral("addressTree"));
+    QVERIFY(features);
+    QVERIFY(tree);
+    QVERIFY(features->triggerCommand(FeatureCommandIds::addressSpaceBrowse()));
+    const auto root = tree->model()->index(0, 0);
+    QVERIFY(root.isValid());
+    QCOMPARE(tree->rootIndex(), root);
+
+    theApp()->setShowRoot(true);
+    QVERIFY(!tree->rootIndex().isValid());
+    AddressSpaceWidget second;
+    OpcUaNodeInfo info;
+    info.nodeId = QString::fromLatin1(StandardNodeId::ObjectsFolder);
+    second.setRootNode(info);
+    QCOMPARE(second.selectedNode().nodeId, info.nodeId);
+
+    theApp()->setShowRoot(false);
+    QCOMPARE(tree->rootIndex(), root);
 }
 
 ///

@@ -206,6 +206,7 @@ AddressSpaceWidget::AddressSpaceWidget(QWidget *parent)
     , _treeModel(new AddressSpaceModel(this))
     , _nodeInfoModel(new NodeInfoModel(this))
     , _referencesModel(new ReferencesModel(this))
+    , _rootVisible(AppSettings().showRoot())
 {
     ui->setupUi(this);
 
@@ -237,7 +238,27 @@ AddressSpaceWidget::AddressSpaceWidget(QWidget *parent)
 }
 
 ///
-/// \brief Sets the tree's root node and selects it.
+/// \brief Changes the visible top level without rebuilding the address space.
+/// \param visible True to show Root above its children.
+///
+void AddressSpaceWidget::setRootVisible(bool visible)
+{
+    _rootVisible = visible;
+    const QModelIndex root = _treeModel->index(0, 0);
+    if (!root.isValid())
+        return;
+
+    auto *tree = ui->addressTree;
+    tree->setRootIndex(visible ? QModelIndex() : root);
+    tree->expand(root);
+    if (_treeModel->canFetchMore(root))
+        _treeModel->fetchMore(root);
+    if (!tree->currentIndex().isValid() || (!visible && tree->currentIndex() == root))
+        tree->setCurrentIndex(_treeModel->index(0, 0, tree->rootIndex()));
+}
+
+///
+/// \brief Starts browsing at Root using the configured visibility.
 /// \param root Root folder information.
 ///
 void AddressSpaceWidget::setRootNode(const OpcUaNodeInfo &root)
@@ -245,9 +266,8 @@ void AddressSpaceWidget::setRootNode(const OpcUaNodeInfo &root)
     _referencesByNodeId.clear();
     _referencesModel->clear();
     _treeModel->setRootNode(root);
-    const QModelIndex rootIndex = _treeModel->index(0, 0);
-    ui->addressTree->setCurrentIndex(rootIndex);
-    ui->addressTree->expand(rootIndex);
+    _selectedNodeId.clear();
+    setRootVisible(_rootVisible);
 }
 
 ///
@@ -267,6 +287,8 @@ void AddressSpaceWidget::setBrowseChildren(const QString &parentNodeId,
         _treeModel->setBrowseFailed(parentNodeId);
     } else {
         _treeModel->setChildren(parentNodeId, children);
+        if (!_rootVisible && !ui->addressTree->currentIndex().isValid())
+            ui->addressTree->setCurrentIndex(_treeModel->index(0, 0, ui->addressTree->rootIndex()));
         const QStringList iconNodeIds = iconCandidates(children);
         if (!iconNodeIds.isEmpty() && _treeModel->findByNodeId(parentNodeId).isValid())
             emit iconsRequested(iconNodeIds);
@@ -484,9 +506,11 @@ void AddressSpaceWidget::applyPendingExpansion()
     if (!_pendingSelect.isEmpty()) {
         const QModelIndex index = _treeModel->findByNodeId(_pendingSelect);
         if (index.isValid()) {
-            ui->addressTree->setCurrentIndex(index);
-            ui->addressTree->scrollTo(index);
             _pendingSelect.clear();
+            if (index != ui->addressTree->rootIndex()) {
+                ui->addressTree->setCurrentIndex(index);
+                ui->addressTree->scrollTo(index);
+            }
         }
     }
 }
@@ -829,6 +853,8 @@ bool AddressSpaceWidget::revealNode(const QString &nodeId)
     const QModelIndex index = _treeModel->findByNodeId(nodeId);
     if (!index.isValid())
         return false;
+    if (index == ui->addressTree->rootIndex())
+        return true;
     QModelIndex parent = index.parent();
     while (parent.isValid()) {
         ui->addressTree->expand(parent);

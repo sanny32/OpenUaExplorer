@@ -3627,6 +3627,14 @@ Möchten Sie sie speichern?</translation>
 <context>
     <name>SettingsDialog</name>
     <message>
+        <source>Address Space</source>
+        <translation>Adressraum</translation>
+    </message>
+    <message>
+        <source>Show Root</source>
+        <translation>Root anzeigen</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Einstellungen</translation>
     </message>

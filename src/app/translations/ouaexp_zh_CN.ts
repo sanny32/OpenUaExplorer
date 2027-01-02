@@ -3620,6 +3620,14 @@ Do you want to save them?</source>
 <context>
     <name>SettingsDialog</name>
     <message>
+        <source>Address Space</source>
+        <translation>地址空间</translation>
+    </message>
+    <message>
+        <source>Show Root</source>
+        <translation>显示 Root</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>设置</translation>
     </message>

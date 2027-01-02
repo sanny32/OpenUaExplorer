@@ -47,6 +47,7 @@ constexpr auto restoreLastSessionKey = "session/restoreLast";
 constexpr auto lastSavedSessionPathKey = "session/lastSavedPath";
 constexpr auto reconnectEnabledKey = "connection/reconnectEnabled";
 constexpr auto reconnectIntervalKey = "connection/reconnectIntervalSeconds";
+constexpr auto showRootKey = "addressSpace/showRoot";
 constexpr auto highlightValueChangesKey = "dataAccess/highlightValueChanges";
 constexpr auto recursiveFolderDropKey = "dataAccess/recursiveFolderDrop";
 constexpr auto folderDropMaxNodesKey = "dataAccess/folderDropMaxNodes";
@@ -546,6 +547,26 @@ void AppSettings::setReconnectEnabled(bool enabled)
 {
     SettingsStore settings;
     settings.setValue(QLatin1String(reconnectEnabledKey), enabled);
+}
+
+///
+/// \brief Reports whether Root is visible in the address space.
+/// \return False by default.
+///
+bool AppSettings::showRoot() const
+{
+    SettingsStore settings;
+    return settings.value(QLatin1String(showRootKey), false).toBool();
+}
+
+///
+/// \brief Stores the address-space Root visibility preference.
+/// \param visible True to show Root above its children.
+///
+void AppSettings::setShowRoot(bool visible)
+{
+    SettingsStore settings;
+    settings.setValue(QLatin1String(showRootKey), visible);
 }
 
 ///

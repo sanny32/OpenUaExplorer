@@ -329,6 +329,18 @@ public:
     void setReconnectEnabled(bool enabled);
 
     ///
+    /// \brief Reports whether Root is visible in the address space.
+    /// \return False by default.
+    ///
+    bool showRoot() const;
+
+    ///
+    /// \brief Stores the address-space Root visibility preference.
+    /// \param visible True to show Root above its children.
+    ///
+    void setShowRoot(bool visible);
+
+    ///
     /// \brief Reports whether the data-access table washes cells whose value changed.
     /// \return True when change highlighting is enabled, defaulting to false.
     ///
