@@ -39,6 +39,7 @@
 #include "dialogs/trendsettingsdialog.h"
 #include "dialogs/writevaluedialog.h"
 #include "opcua/qtopcuabackend.h"
+#include "style/fusionstyle.h"
 #include "widgets/coloredpushbutton.h"
 #include "widgets/dialogbuttonbar.h"
 #include "widgets/dialogbuttonbox.h"
@@ -70,6 +71,16 @@ static_assert(std::is_base_of_v<AppBaseDialog, TrendSettingsDialog>);
 static_assert(std::is_base_of_v<AppBaseDialog, WriteValueDialog>);
 
 namespace {
+
+///
+/// \brief Converts a palette colour to 8-bit RGB matching QImage::pixelColor().
+/// \param color Colour that may use a non-RGB spec (e.g. HSV from QColor::darker()).
+/// \return Equivalent 8-bit RGB colour.
+///
+QColor renderedRgb(const QColor &color)
+{
+    return QColor::fromRgba(color.rgba64().toArgb32());
+}
 
 ///
 /// \brief Verifies a dialog's content area and full-width bottom button bar geometry and colours.
@@ -118,10 +129,10 @@ void verifyDialogButtonBar(AppBaseDialog &dialog, bool expectPrimary = true)
 
     const QImage contentImg = content->grab().toImage();
     const QImage barImg = bar->grab().toImage();
-    const QColor windowBg = content->palette().color(QPalette::Window);
+    const QColor windowBg = renderedRgb(content->palette().color(QPalette::Window));
     QCOMPARE(contentImg.pixelColor(2, 2), windowBg);
     QVERIFY(bar->backgroundColor() != windowBg);
-    QCOMPARE(barImg.pixelColor(2, 0), bar->palette().color(QPalette::Mid));
+    QCOMPARE(barImg.pixelColor(2, 0), renderedRgb(bar->palette().color(QPalette::Mid)));
     QCOMPARE(barImg.pixelColor(2, 6), bar->backgroundColor());
 
     dialog.hide();
@@ -263,6 +274,11 @@ void TestDialogButtonBar::buttonBarFollowsPaletteChanges()
     }
 
     dialog.hide();
+
+    for (bool dark : { false, true }) {
+        dialog.setPalette(FusionStyle::palette(dark));
+        verifyDialogButtonBar(dialog);
+    }
 }
 
 int main(int argc, char *argv[])
