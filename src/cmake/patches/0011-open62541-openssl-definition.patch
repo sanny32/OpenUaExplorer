@@ -1,0 +1,8 @@
+--- a/src/plugins/opcua/open62541/CMakeLists.txt
++++ b/src/plugins/opcua/open62541/CMakeLists.txt
+@@ -53,5 +53,3 @@
+ qt_internal_extend_target(QOpen62541Plugin CONDITION QT_FEATURE_open62541_security AND WrapOpenSSL_FOUND AND QT_FEATURE_open62541 AND NOT QT_FEATURE_system_open62541
+-    DEFINES
+-        UA_ENABLE_ENCRYPTION_OPENSSL
+     LIBRARIES
+         WrapOpenSSL::WrapOpenSSL
